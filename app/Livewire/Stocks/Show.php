@@ -475,7 +475,12 @@ class Show extends Component
 
     public function updatedSelectedWatchlistId($value): void
     {
+        $this->watchlistStatus = null;
+        $this->resetErrorBag('selectedWatchlistId');
+        $this->resetErrorBag('watchlist');
+
         if ($value === null || $value === '') {
+            $this->selectedWatchlistId = null;
             session()->forget($this->watchlistSelectionSessionKey());
 
             return;
@@ -492,37 +497,16 @@ class Show extends Component
         $this->authorize('update', $watchlist);
         $this->selectedWatchlistId = $watchlist->id;
         session()->put($this->watchlistSelectionSessionKey(), $watchlist->id);
-        $this->watchlistStatus = null;
-        $this->resetErrorBag('selectedWatchlistId');
-        $this->resetErrorBag('watchlist');
     }
 
-    public function watch(StockProvisioner $provisioner): void
+    public function addStockToWatchlist(StockProvisioner $provisioner): void
     {
-        $symbol = strtoupper(trim($this->symbol));
-        if (! preg_match('/^[A-Za-z0-9_.\-]{1,20}$/', $symbol)) {
-            $this->addError('watchlist', __('Invalid stock symbol.'));
-
+        $context = $this->resolveStockWatchlistActionContext();
+        if (! $context) {
             return;
         }
 
-        $authResolver = app(\App\Services\Auth\AuthorizationResolver::class);
-        if (
-            $this->assetType !== InstrumentClassifier::TYPE_STOCK
-            || app(InstrumentClassifier::class)->isFutures($symbol)
-            || ! $authResolver->canAccessStocks(auth()->user())
-        ) {
-            abort(403);
-        }
-
-        if (! $this->selectedWatchlistId) {
-            $this->addError('selectedWatchlistId', __('Select a watchlist first.'));
-
-            return;
-        }
-
-        $watchlist = Watchlist::findOrFail($this->selectedWatchlistId);
-        $this->authorize('update', $watchlist);
+        ['symbol' => $symbol, 'watchlist' => $watchlist] = $context;
 
         $stock = Stock::where('symbol', $symbol)->first();
         if (! $stock) {
@@ -556,6 +540,63 @@ class Show extends Component
         $this->watchlistStatus = __('Stock added to watchlist.');
         $this->resetErrorBag('selectedWatchlistId');
         $this->resetErrorBag('watchlist');
+    }
+
+    public function removeStockFromWatchlist(): void
+    {
+        $context = $this->resolveStockWatchlistActionContext();
+        if (! $context) {
+            return;
+        }
+
+        ['symbol' => $symbol, 'watchlist' => $watchlist] = $context;
+
+        $stock = Stock::where('symbol', $symbol)->first();
+        if ($stock) {
+            $item = WatchlistItem::query()
+                ->where('watchlist_id', $watchlist->id)
+                ->where('stock_id', $stock->id)
+                ->first();
+
+            $item?->delete();
+        }
+
+        $this->watchlistStatus = __('Stock removed from watchlist.');
+        $this->resetErrorBag('selectedWatchlistId');
+        $this->resetErrorBag('watchlist');
+    }
+
+    /**
+     * @return array{symbol: string, watchlist: Watchlist}|null
+     */
+    private function resolveStockWatchlistActionContext(): ?array
+    {
+        $symbol = strtoupper(trim($this->symbol));
+        if (! preg_match('/^[A-Za-z0-9_.\-]{1,20}$/', $symbol)) {
+            $this->addError('watchlist', __('Invalid stock symbol.'));
+
+            return null;
+        }
+
+        $authResolver = app(\App\Services\Auth\AuthorizationResolver::class);
+        if (
+            $this->assetType !== InstrumentClassifier::TYPE_STOCK
+            || app(InstrumentClassifier::class)->isFutures($symbol)
+            || ! $authResolver->canAccessStocks(auth()->user())
+        ) {
+            abort(403);
+        }
+
+        if (! $this->selectedWatchlistId) {
+            $this->addError('selectedWatchlistId', __('Select a watchlist first.'));
+
+            return null;
+        }
+
+        $watchlist = Watchlist::findOrFail($this->selectedWatchlistId);
+        $this->authorize('update', $watchlist);
+
+        return ['symbol' => $symbol, 'watchlist' => $watchlist];
     }
 
     private function initializeWatchlistSelection(): void
@@ -605,10 +646,20 @@ class Show extends Component
 
     public function render(): \Illuminate\Contracts\View\View
     {
+        $stock = $this->selectedWatchlistId
+            ? Stock::query()->where('symbol', strtoupper(trim($this->symbol)))->first()
+            : null;
+
         return view('livewire.stocks.show', [
             'watchlists' => $this->assetType === InstrumentClassifier::TYPE_STOCK
                 ? $this->editableWatchlists()
                 : collect(),
+            'isWatched' => $stock && $this->selectedWatchlistId
+                ? WatchlistItem::query()
+                    ->where('watchlist_id', $this->selectedWatchlistId)
+                    ->where('stock_id', $stock->id)
+                    ->exists()
+                : false,
         ]);
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Livewire\Stocks\Show as StockShow;
 use App\Models\Currency;
+use App\Models\Stock;
 use App\Models\StockBuySetupAlert;
 use App\Models\User;
 use App\Models\Watchlist;
@@ -65,7 +66,7 @@ test('authenticated user can view stock analysis page for standard symbols', fun
     $response->assertSee('28.50');
 });
 
-test('stock page defaults to the default watchlist and remembers the latest selection when watching', function () {
+test('stock page reflects and updates membership for the selected watchlist', function () {
     $user = User::factory()->equities()->create();
     $defaultWatchlist = Watchlist::factory()->create([
         'user_id' => $user->id,
@@ -88,12 +89,19 @@ test('stock page defaults to the default watchlist and remembers the latest sele
     $component = Livewire::actingAs($user)
         ->test(StockShow::class, ['symbol' => 'ARVN'])
         ->assertSet('selectedWatchlistId', $defaultWatchlist->id)
+        ->assertSeeHtml('wire:click="addStockToWatchlist"')
         ->assertSee('Watch')
         ->set('selectedWatchlistId', $otherWatchlist->id)
-        ->call('watch')
-        ->assertHasNoErrors();
-
-    $component->call('watch')->assertHasErrors(['watchlist']);
+        ->call('addStockToWatchlist')
+        ->assertHasNoErrors()
+        ->assertSeeHtml('wire:click="removeStockFromWatchlist"')
+        ->assertSee('Unwatch')
+        ->set('selectedWatchlistId', $defaultWatchlist->id)
+        ->assertSeeHtml('wire:click="addStockToWatchlist"')
+        ->assertSee('Watch')
+        ->set('selectedWatchlistId', $otherWatchlist->id)
+        ->assertSeeHtml('wire:click="removeStockFromWatchlist"')
+        ->assertSee('Unwatch');
 
     $item = WatchlistItem::query()->where('watchlist_id', $otherWatchlist->id)->first();
     expect($item)->not->toBeNull()
@@ -104,7 +112,42 @@ test('stock page defaults to the default watchlist and remembers the latest sele
 
     Livewire::actingAs($user)
         ->test(StockShow::class, ['symbol' => 'ARVN'])
-        ->assertSet('selectedWatchlistId', $otherWatchlist->id);
+        ->assertSet('selectedWatchlistId', $otherWatchlist->id)
+        ->assertSeeHtml('wire:click="removeStockFromWatchlist"')
+        ->assertSee('Unwatch');
+
+    $component->call('removeStockFromWatchlist')
+        ->assertHasNoErrors()
+        ->assertSeeHtml('wire:click="addStockToWatchlist"')
+        ->assertSee('Watch');
+
+    $this->assertDatabaseMissing('watchlist_items', ['id' => $item->id]);
+});
+
+test('stock page initially offers unwatch when the selected watchlist already contains the stock', function () {
+    $user = User::factory()->equities()->create();
+    $defaultWatchlist = Watchlist::factory()->create([
+        'user_id' => $user->id,
+        'is_default' => true,
+    ]);
+    $otherWatchlist = Watchlist::factory()->create(['user_id' => $user->id]);
+    $stock = Stock::factory()->create(['symbol' => 'ARVN', 'company_name' => 'Arvinas Inc']);
+    WatchlistItem::factory()->create([
+        'watchlist_id' => $defaultWatchlist->id,
+        'stock_id' => $stock->id,
+    ]);
+
+    $fake = new FakeMarketDataProvider;
+    app()->instance(MarketDataProvider::class, $fake);
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSet('selectedWatchlistId', $defaultWatchlist->id)
+        ->assertSeeHtml('wire:click="removeStockFromWatchlist"')
+        ->assertSee('Unwatch')
+        ->set('selectedWatchlistId', $otherWatchlist->id)
+        ->assertSeeHtml('wire:click="addStockToWatchlist"')
+        ->assertSee('Watch');
 });
 
 test('regular users cannot select a read-only global watchlist from a stock page', function () {
@@ -145,7 +188,7 @@ test('an administrator can watch a stock from the page into an editable global w
         ->test(StockShow::class, ['symbol' => 'ARVN'])
         ->assertSee('Administrator global list')
         ->set('selectedWatchlistId', $globalWatchlist->id)
-        ->call('watch')
+        ->call('addStockToWatchlist')
         ->assertHasNoErrors();
 
     expect($globalWatchlist->items()->count())->toBe(1);
@@ -160,7 +203,7 @@ test('futures pages do not expose stock watchlist controls or allow stock watch 
         ->test(StockShow::class, ['symbol' => 'GCUSD'])
         ->assertSet('assetType', 'futures')
         ->assertDontSeeHtml('data-testid="stock-watchlist-controls"')
-        ->call('watch')
+        ->call('addStockToWatchlist')
         ->assertForbidden();
 });
 

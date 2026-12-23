@@ -45,10 +45,11 @@
                 @if ($assetType === 'stock')
                     <div class="mt-4 max-w-xl" data-testid="stock-watchlist-controls">
                         @if ($watchlists->isNotEmpty())
-                            <label for="stock-watchlist-select" class="da-label">{{ __('Add to watchlist') }}</label>
+                            <label for="stock-watchlist-select" class="da-label">{{ $isWatched ? __('In watchlist') : __('Add to watchlist') }}</label>
                             <div class="flex flex-col gap-2 sm:flex-row">
                                 <select id="stock-watchlist-select"
                                         wire:model.live="selectedWatchlistId"
+                                        wire:loading.attr="disabled"
                                         class="da-input min-w-0 flex-1">
                                     <option value="" @selected(! $selectedWatchlistId)>{{ __('Select a watchlist') }}</option>
                                     @foreach ($watchlists as $watchlist)
@@ -57,13 +58,23 @@
                                         </option>
                                     @endforeach
                                 </select>
-                                <button type="button"
-                                        wire:click="watch"
-                                        wire:loading.attr="disabled"
-                                        @disabled(! $selectedWatchlistId)
-                                        class="da-btn-primary disabled:cursor-not-allowed disabled:opacity-50">
-                                    {{ __('Watch') }}
-                                </button>
+                                @if ($isWatched)
+                                    <button type="button"
+                                            wire:click="removeStockFromWatchlist"
+                                            wire:loading.attr="disabled"
+                                            @disabled(! $selectedWatchlistId)
+                                            class="da-btn-danger disabled:cursor-not-allowed disabled:opacity-50">
+                                        {{ __('Unwatch') }}
+                                    </button>
+                                @else
+                                    <button type="button"
+                                            wire:click="addStockToWatchlist"
+                                            wire:loading.attr="disabled"
+                                            @disabled(! $selectedWatchlistId)
+                                            class="da-btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+                                        {{ __('Watch') }}
+                                    </button>
+                                @endif
                             </div>
                         @else
                             <p class="text-sm text-zinc-500 dark:text-zinc-400">
