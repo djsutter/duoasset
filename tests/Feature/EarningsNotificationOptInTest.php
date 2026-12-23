@@ -2,13 +2,16 @@
 
 use App\Jobs\SendEarningsAlert;
 use App\Jobs\SendEpsRevisionAlert;
+use App\Jobs\SendStockBuySetupAlert;
 use App\Models\EarningsAlert;
 use App\Models\EarningsEvent;
 use App\Models\EarningsNotificationDelivery;
 use App\Models\EpsRevisionAlert;
+use App\Models\StockBuySetupAlert;
 use App\Models\User;
 use App\Notifications\EarningsSurpriseDetected;
 use App\Notifications\EpsTargetRevised;
+use App\Notifications\StockBuySetupDetected;
 use Illuminate\Support\Facades\Notification;
 
 function makeEarningsAlert(): EarningsAlert
@@ -58,8 +61,8 @@ function makeRevisionAlert(): EpsRevisionAlert
 it('only notifies users who opted in to earnings alerts', function () {
     Notification::fake();
 
-    $in = User::factory()->create(['notify_eps_earnings' => true]);
-    $out = User::factory()->create(['notify_eps_earnings' => false]);
+    $in = User::factory()->equities()->create(['notify_eps_earnings' => true]);
+    $out = User::factory()->equities()->create(['notify_eps_earnings' => false]);
     $alert = makeEarningsAlert();
 
     SendEarningsAlert::dispatchSync($alert->id);
@@ -71,7 +74,7 @@ it('only notifies users who opted in to earnings alerts', function () {
 it('does not send the same earnings alert twice to the same user', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['notify_eps_earnings' => true]);
+    $user = User::factory()->equities()->create(['notify_eps_earnings' => true]);
     $alert = makeEarningsAlert();
 
     SendEarningsAlert::dispatchSync($alert->id);
@@ -90,11 +93,20 @@ it('does not send the same earnings alert twice to the same user', function () {
     ])->count())->toBe(1);
 });
 
+it('does not send individual earnings alerts to guests', function () {
+    Notification::fake();
+
+    $guest = User::factory()->guest()->create(['notify_eps_earnings' => true]);
+    SendEarningsAlert::dispatchSync(makeEarningsAlert()->id);
+
+    Notification::assertNotSentTo($guest, EarningsSurpriseDetected::class);
+});
+
 it('only notifies users who opted in to revision alerts', function () {
     Notification::fake();
 
-    $in = User::factory()->create(['notify_eps_revisions' => true]);
-    $out = User::factory()->create(['notify_eps_revisions' => false]);
+    $in = User::factory()->equities()->create(['notify_eps_revisions' => true]);
+    $out = User::factory()->equities()->create(['notify_eps_revisions' => false]);
     $alert = makeRevisionAlert();
 
     SendEpsRevisionAlert::dispatchSync($alert->id);
@@ -106,7 +118,7 @@ it('only notifies users who opted in to revision alerts', function () {
 it('does not resend the same revision alert to the same user', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['notify_eps_revisions' => true]);
+    $user = User::factory()->equities()->create(['notify_eps_revisions' => true]);
     $alert = makeRevisionAlert();
 
     SendEpsRevisionAlert::dispatchSync($alert->id);
@@ -121,4 +133,34 @@ it('does not resend the same revision alert to the same user', function () {
         'alert_type' => EarningsNotificationDelivery::TYPE_REVISION,
         'alert_id' => $alert->id,
     ])->count())->toBe(1);
+});
+
+it('does not send earnings or setup notifications to soft-deleted users', function () {
+    Notification::fake();
+
+    $deletedUser = User::factory()->equities()->create([
+        'notify_eps_earnings' => true,
+        'notify_stock_buy_setup' => true,
+        'email_setup_scoring_digest' => true,
+    ]);
+    $deletedUser->delete();
+    config(['market_data.earnings_scanner.notification_email' => $deletedUser->email]);
+
+    $earningsAlert = makeEarningsAlert();
+    SendEarningsAlert::dispatchSync($earningsAlert->id);
+    Notification::assertNothingSent();
+
+    $setupAlert = StockBuySetupAlert::create([
+        'symbol' => 'BOOM',
+        'source' => 'fmp',
+        'spike_date' => now()->toDateString(),
+        'setup_score' => 85,
+        'heartbeat_score' => 80,
+        'setup_type' => 'cup_with_handle',
+        'status' => 'new',
+    ]);
+    SendStockBuySetupAlert::dispatchSync($setupAlert->id);
+
+    Notification::assertNotSentTo($deletedUser, EarningsSurpriseDetected::class);
+    Notification::assertNotSentTo($deletedUser, StockBuySetupDetected::class);
 });

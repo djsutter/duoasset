@@ -56,6 +56,8 @@ class EarningsSurpriseDetected extends Notification
             ->line($this->bodyText())
             ->action('View in DuoAsset', $url);
 
+        $mail->line('[Manage email notifications]('.route('settings.notifications').')');
+
         $recipientEmail = (method_exists($notifiable, 'routeNotificationFor') ? $notifiable->routeNotificationFor('mail') : null)
             ?: ($notifiable->email ?? null);
 

@@ -9,6 +9,9 @@
 @endphp
 DuoAsset — EPS Surprise Digest
 Scanner completed: {{ $completedAt }}
+@if (! empty($digest['is_guest_preview']))
+Guest preview: Showing up to {{ \App\Services\Notifications\GuestEpsDigestPreview::RESULTS_LIMIT }} EPS results.
+@endif
 
 Summary:
 @if ($hasWatchlist)

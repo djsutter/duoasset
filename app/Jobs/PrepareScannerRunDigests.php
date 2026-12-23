@@ -138,6 +138,11 @@ class PrepareScannerRunDigests implements ShouldQueue
         $alreadyScheduledCount = 0;
 
         $selectColumns = ['id', 'email', 'notify_eps_earnings', 'notify_stock_buy_setup'];
+        foreach (['role', 'assigned_roles', 'is_anonymous'] as $column) {
+            if (User::hasSchemaColumn($column)) {
+                $selectColumns[] = $column;
+            }
+        }
         if ($hasEpsDigestCol) {
             $selectColumns[] = 'email_eps_surprise_digest';
         }
@@ -177,7 +182,11 @@ class PrepareScannerRunDigests implements ShouldQueue
 
                 foreach ($users as $user) {
                     $normalizedEmail = strtolower(trim((string) $user->email));
-                    if ($normalizedEmail === '' || isset($optedOutEmails[$normalizedEmail])) {
+                    if (
+                        $normalizedEmail === ''
+                        || ! $user->hasNotificationTypeAvailable($optOutType)
+                        || isset($optedOutEmails[$normalizedEmail])
+                    ) {
                         $skippedOptOutCount++;
 
                         continue;

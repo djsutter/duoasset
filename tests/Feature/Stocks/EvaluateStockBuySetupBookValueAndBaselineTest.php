@@ -126,7 +126,10 @@ test('EvaluateStockBuySetup calculates and persists book value per share and pri
 test('historical baseline recalculation is idempotent, suppresses artificial improvement/drop notifications, and preserves future genuine notifications', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_setup_scoring_digest' => true]);
+    $user = User::factory()->equities()->create([
+        'notify_stock_buy_setup' => true,
+        'email_setup_scoring_digest' => true,
+    ]);
     $watchlist = Watchlist::create([
         'user_id' => $user->id,
         'name' => 'Setup Watchlist',

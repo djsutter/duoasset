@@ -56,8 +56,8 @@
         </form>
 
         <div class="pt-2 border-t border-zinc-200 dark:border-zinc-700 flex items-center justify-between text-xs text-zinc-500">
-            <a href="{{ route('settings.profile') }}" class="text-blue-600 dark:text-blue-400 hover:underline">
-                Manage all notification preferences in Profile
+            <a href="{{ route('settings.notifications') }}" class="text-blue-600 dark:text-blue-400 hover:underline">
+                Manage all notification preferences
             </a>
             <a href="{{ route('dashboard') }}" class="hover:underline">
                 Return to Dashboard

@@ -69,6 +69,7 @@ class WatchlistAlertMail extends Notification
             __('alerts.mail.view_action'),
             url(route('watchlists.show', $this->item->watchlist_id))
         );
+        $mail->line('[Manage email notifications]('.route('settings.notifications').')');
 
         $recipientEmail = (method_exists($notifiable, 'routeNotificationFor') ? $notifiable->routeNotificationFor('mail') : null)
             ?: ($notifiable->email ?? null);

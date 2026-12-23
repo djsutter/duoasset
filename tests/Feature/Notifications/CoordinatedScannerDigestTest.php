@@ -17,11 +17,16 @@ use Illuminate\Support\Facades\Notification;
 test('nightly setup scan collection consolidates multiple exchange and letter slices into a single SetupScoringDigestNotification per subscriber', function () {
     Notification::fake();
 
-    $subscriber = User::factory()->create([
+    $subscriber = User::factory()->equities()->create([
         'email' => 'digest-sub@example.com',
         'notify_stock_buy_setup' => true,
         'email_setup_scoring_digest' => true,
     ]);
+    $deletedSubscriber = User::factory()->equities()->create([
+        'notify_stock_buy_setup' => true,
+        'email_setup_scoring_digest' => true,
+    ]);
+    $deletedSubscriber->delete();
 
     $coordinator = app(ScannerDigestCoordinator::class);
 
@@ -101,6 +106,7 @@ test('nightly setup scan collection consolidates multiple exchange and letter sl
 
     // Exactly ONE SetupScoringDigestNotification sent containing both AAPL and NVDA
     Notification::assertSentToTimes($subscriber, SetupScoringDigestNotification::class, 1);
+    Notification::assertNotSentTo($deletedSubscriber, SetupScoringDigestNotification::class);
     Notification::assertSentTo($subscriber, SetupScoringDigestNotification::class, function (SetupScoringDigestNotification $notification) use ($subscriber) {
         $html = (string) $notification->toMail($subscriber)->render();
 
@@ -111,7 +117,7 @@ test('nightly setup scan collection consolidates multiple exchange and letter sl
 test('intraday --no-digest earnings sweeps do not send partial emails and nightly coordinated earnings scan includes previously touched alerts in one complete digest', function () {
     Notification::fake();
 
-    $subscriber = User::factory()->create([
+    $subscriber = User::factory()->equities()->create([
         'email' => 'eps-sub@example.com',
         'notify_eps_earnings' => true,
         'email_eps_surprise_digest' => true,
@@ -474,7 +480,7 @@ test('intraday --no-digest earnings sweep running after nightly digest:prepare d
     Notification::fake();
     \Illuminate\Support\Facades\Queue::fake([\App\Jobs\SendUserNotificationDigest::class]);
 
-    $subscriber = User::factory()->create([
+    $subscriber = User::factory()->equities()->create([
         'email' => 'queued-eps@example.com',
         'notify_eps_earnings' => true,
         'email_eps_surprise_digest' => true,

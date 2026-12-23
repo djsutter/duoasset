@@ -77,7 +77,7 @@ class SetupScoringDigestNotification extends Notification
             'digest' => $this->digest,
             'completedAt' => $completedAtFormatted,
             'dashboardUrl' => $this->digest['watchlists_dashboard_url'] ?? url('/watchlist/stock-buy-setups'),
-            'managePreferencesUrl' => route('settings.profile'),
+            'managePreferencesUrl' => route('settings.notifications'),
             'unsubscribeCategoryUrl' => route('notifications.unsubscribe.confirm', [
                 'category' => NotificationDigestDelivery::CATEGORY_SETUP_SCORING,
             ]),

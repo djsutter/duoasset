@@ -71,8 +71,8 @@ function createSetupAlertForRun(
 it('sends one personalized setup scoring digest separating green improvements, red drops, newly scored watchlist stocks, and other notices', function () {
     Notification::fake();
 
-    $userA = User::factory()->create(['email_setup_scoring_digest' => true]);
-    $userB = User::factory()->create(['email_setup_scoring_digest' => true]);
+    $userA = User::factory()->equities()->create(['email_setup_scoring_digest' => true]);
+    $userB = User::factory()->equities()->create(['email_setup_scoring_digest' => true]);
 
     attachSymbolsToUserWatchlist($userA, ['NBIS', 'NVDA', 'AAPL', 'TSLA', 'PLTR']);
     attachSymbolsToUserWatchlist($userB, ['MSFT']);
@@ -169,7 +169,7 @@ it('consolidates multiple setup detector matches for the same symbol in one logi
 
     config(['market_data.buy_setup_scanner.digest_other_notices_limit' => 10]);
 
-    $user = User::factory()->create(['email_setup_scoring_digest' => true]);
+    $user = User::factory()->equities()->create(['email_setup_scoring_digest' => true]);
     attachSymbolsToUserWatchlist($user, ['MULTISYM']);
 
     $run = StockBuySetupRun::create([
@@ -214,7 +214,7 @@ it('consolidates multiple setup detector matches for the same symbol in one logi
 it('tracks previous_setup_score and score_delta across consecutive EvaluateStockBuySetup runs and triggers digest on run completion', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_setup_scoring_digest' => true]);
+    $user = User::factory()->equities()->create(['email_setup_scoring_digest' => true]);
     attachSymbolsToUserWatchlist($user, ['NBIS']);
 
     $baseDate = \Carbon\CarbonImmutable::today()->subDays(280);
@@ -369,7 +369,7 @@ it('gracefully evaluates symbols like ZOMD.V and ZAU.V and builds run digests wh
     try {
         expect(\Illuminate\Support\Facades\Schema::hasColumn('stock_buy_setup_alerts', 'scan_run_id'))->toBeFalse();
 
-        $user = User::factory()->create(['email_setup_scoring_digest' => true]);
+        $user = User::factory()->equities()->create(['email_setup_scoring_digest' => true]);
         attachSymbolsToUserWatchlist($user, ['ZOMD.V']);
 
         $bars = [];

@@ -5,6 +5,7 @@ namespace App\Livewire\Admin;
 use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
@@ -17,6 +18,11 @@ class ManageAccounts extends Component
     public string $search = '';
 
     public string $filterRole = '';
+
+    public bool $showDeletedAccounts = false;
+
+    /** @var list<int|string> */
+    public array $selectedAccountIds = [];
 
     // Create Account Modal state
     public bool $showCreateModal = false;
@@ -74,11 +80,19 @@ class ManageAccounts extends Component
     public function updatingSearch(): void
     {
         $this->resetPage();
+        $this->selectedAccountIds = [];
     }
 
     public function updatingFilterRole(): void
     {
         $this->resetPage();
+        $this->selectedAccountIds = [];
+    }
+
+    public function updatingShowDeletedAccounts(): void
+    {
+        $this->resetPage();
+        $this->selectedAccountIds = [];
     }
 
     public function openCreateModal(): void
@@ -263,6 +277,7 @@ class ManageAccounts extends Component
 
     public function deleteAccount(int $userId): void
     {
+        $this->resetErrorBag('account');
         $user = User::findOrFail($userId);
 
         if ($user->isAnonymousUser() || ! $user->canBeDeleted()) {
@@ -280,8 +295,82 @@ class ManageAccounts extends Component
         }
 
         $name = $user->name;
+        $user->syncRoles([UserRole::GUEST]);
         $user->delete();
-        session()->flash('message', "Account '{$name}' has been deleted.");
+        $this->selectedAccountIds = array_values(array_filter(
+            $this->selectedAccountIds,
+            fn ($selectedId) => (int) $selectedId !== $userId,
+        ));
+        session()->flash('message', "Account '{$name}' has been soft deleted and reset to Guest.");
+    }
+
+    public function deleteSelectedAccounts(): void
+    {
+        $this->resetErrorBag('account');
+        $this->validate([
+            'selectedAccountIds' => ['required', 'array', 'min:1'],
+            'selectedAccountIds.*' => ['required', 'integer', 'min:1'],
+        ]);
+
+        $accountIds = array_values(array_unique(array_map('intval', $this->selectedAccountIds)));
+        $users = User::query()->whereIn('id', $accountIds)->get();
+        if ($users->count() !== count($accountIds)) {
+            $this->addError('account', 'One or more selected accounts are no longer available.');
+
+            return;
+        }
+
+        foreach ($users as $user) {
+            if ($user->isAnonymousUser() || ! $user->canBeDeleted()) {
+                $this->addError('account', 'The system Anonymous User account cannot be deleted.');
+
+                return;
+            }
+            if ($user->id === Auth::id()) {
+                $this->addError('account', 'You cannot delete your own active administrator account.');
+
+                return;
+            }
+        }
+
+        DB::transaction(function () use ($users): void {
+            foreach ($users as $user) {
+                $user->syncRoles([UserRole::GUEST]);
+                $user->delete();
+            }
+        });
+
+        $count = $users->count();
+        $this->selectedAccountIds = [];
+        session()->flash('message', "{$count} selected account(s) have been soft deleted and reset to Guest.");
+    }
+
+    public function permanentlyDeleteAccount(int $userId): void
+    {
+        $this->resetErrorBag('account');
+        $user = User::withTrashed()->findOrFail($userId);
+
+        if (! $user->trashed()) {
+            $this->addError('account', 'Only soft-deleted accounts can be permanently deleted.');
+
+            return;
+        }
+
+        if ($user->isAnonymousUser() || ! $user->canBeDeleted()) {
+            $this->addError('account', 'The system Anonymous User account cannot be deleted.');
+
+            return;
+        }
+
+        if ($user->id === Auth::id()) {
+            $this->addError('account', 'You cannot permanently delete your own active administrator account.');
+
+            return;
+        }
+
+        $name = $user->name;
+        $user->forceDelete();
+        session()->flash('message', "Account '{$name}' has been permanently deleted.");
     }
 
     public function impersonate(int $userId): void
@@ -350,6 +439,9 @@ class ManageAccounts extends Component
         User::ensureAnonymousUser();
 
         $query = User::query();
+        if ($this->showDeletedAccounts) {
+            $query->withTrashed();
+        }
 
         if (trim($this->search) !== '') {
             $term = '%'.trim($this->search).'%';

@@ -90,19 +90,19 @@ function seedCompletedSetupRunWithAlert(): StockBuySetupRun
 it('delivers each notification category independently based on user subscription preferences', function () {
     Notification::fake();
 
-    $epsOnly = User::factory()->create([
+    $epsOnly = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => false,
     ]);
-    $setupOnly = User::factory()->create([
+    $setupOnly = User::factory()->equities()->create([
         'email_eps_surprise_digest' => false,
         'email_setup_scoring_digest' => true,
     ]);
-    $both = User::factory()->create([
+    $both = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => true,
     ]);
-    $neither = User::factory()->create([
+    $neither = User::factory()->equities()->create([
         'email_eps_surprise_digest' => false,
         'email_setup_scoring_digest' => false,
     ]);
@@ -126,7 +126,7 @@ it('delivers each notification category independently based on user subscription
 });
 
 it('allows users to independently enable and disable EPS and Setup digest preferences in Profile Settings', function () {
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => false,
     ]);
@@ -150,7 +150,7 @@ it('suppresses a queued digest if the user unsubscribes before the delivery job 
     Notification::fake();
     Queue::fake([SendUserNotificationDigest::class]);
 
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => true,
     ]);
@@ -183,6 +183,74 @@ it('suppresses a queued digest if the user unsubscribes before the delivery job 
     expect($user->fresh()->email_setup_scoring_digest)->toBeTrue();
 });
 
+it('safely skips a queued digest when its recipient is soft-deleted', function () {
+    Notification::fake();
+
+    $user = User::factory()->equities()->create();
+    $run = seedCompletedEpsRunWithAlert();
+    $delivery = NotificationDigestDelivery::create([
+        'scan_run_id' => $run->id,
+        'category' => NotificationDigestDelivery::CATEGORY_EPS_SURPRISE,
+        'user_id' => $user->id,
+        'status' => NotificationDigestDelivery::STATUS_QUEUED,
+        'attempts' => 1,
+    ]);
+    $user->delete();
+
+    app()->call([new SendUserNotificationDigest($delivery->id), 'handle']);
+
+    Notification::assertNothingSent();
+    expect($delivery->fresh()->status)->toBe(NotificationDigestDelivery::STATUS_SKIPPED_UNSUBSCRIBED);
+});
+
+it('delivers a capped EPS preview to Guests without subscriber-only digest sections', function () {
+    Notification::fake();
+
+    $guest = User::factory()->guest()->create();
+    $run = seedCompletedEpsRunWithAlert();
+
+    foreach (range(1, 4) as $number) {
+        $symbol = 'GUEST'.$number;
+        $event = EarningsEvent::create([
+            'source' => 'fmp',
+            'scan_run_id' => $run->id,
+            'symbol' => $symbol,
+            'company_name' => $symbol.' Corp',
+            'exchange' => 'NASDAQ',
+            'report_date' => '2026-11-04',
+            'eps_estimated' => 1.00,
+            'eps_actual' => 2.00,
+            'eps_surprise' => 1.00,
+            'eps_surprise_percent' => 100.0,
+            'market_cap' => 2_000_000_000,
+            'detected_at' => now(),
+        ]);
+        EarningsAlert::create([
+            'earnings_event_id' => $event->id,
+            'scan_run_id' => $run->id,
+            'symbol' => $symbol,
+            'alert_type' => 'eps_surprise',
+            'direction' => EarningsAlert::DIRECTION_POSITIVE,
+            'score' => 80,
+            'status' => 'new',
+        ]);
+    }
+
+    PrepareScannerRunDigests::dispatchSync(NotificationDigestDelivery::CATEGORY_EPS_SURPRISE, $run->id);
+
+    Notification::assertSentTo($guest, EpsSurpriseDigestNotification::class, function (EpsSurpriseDigestNotification $notification) {
+        $digest = $notification->digest;
+
+        expect($digest['is_guest_preview'])->toBeTrue()
+            ->and(count($digest['market_surprises']) + count($digest['market_misses']))->toBe(3)
+            ->and($digest['watchlist_surprises'])->toBeEmpty()
+            ->and($digest['watchlist_misses'])->toBeEmpty()
+            ->and($digest['top_scores'])->toBeEmpty();
+
+        return true;
+    });
+});
+
 it('redirects unauthenticated users to login when visiting an unsubscribe link and preserves intended URL', function () {
     $url = route('notifications.unsubscribe.confirm', ['category' => 'eps_surprise']);
 
@@ -193,7 +261,7 @@ it('redirects unauthenticated users to login when visiting an unsubscribe link a
 });
 
 it('never changes subscription settings on GET requests and requires an authenticated POST request to unsubscribe', function () {
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => true,
     ]);
@@ -221,7 +289,7 @@ it('never changes subscription settings on GET requests and requires an authenti
 });
 
 it('allows unsubscribing from both digest categories via confirmation POST', function () {
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'email_eps_surprise_digest' => true,
         'email_setup_scoring_digest' => true,
     ]);
@@ -237,11 +305,11 @@ it('allows unsubscribing from both digest categories via confirmation POST', fun
 });
 
 it('prevents a user from modifying another users notification preferences via URL or body parameters', function () {
-    $attacker = User::factory()->create([
+    $attacker = User::factory()->equities()->create([
         'email' => 'attacker@example.com',
         'email_eps_surprise_digest' => true,
     ]);
-    $victim = User::factory()->create([
+    $victim = User::factory()->equities()->create([
         'email' => 'victim@example.com',
         'email_eps_surprise_digest' => true,
     ]);

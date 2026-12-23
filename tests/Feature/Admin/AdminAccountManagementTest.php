@@ -5,6 +5,7 @@ use App\Livewire\Admin\Configuration;
 use App\Livewire\Admin\ManageAccounts;
 use App\Models\Currency;
 use App\Models\User;
+use App\Models\Watchlist;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -310,6 +311,78 @@ test('admin can remove role from account resetting it to guest', function () {
 
     expect($target->fresh()->role)->toBe(UserRole::GUEST);
     expect($target->fresh()->view_mode)->toBe('stocks');
+});
+
+test('admin soft deletes accounts and resets their roles to guest', function () {
+    $admin = User::factory()->administrator()->create();
+    $target = User::factory()->crypto()->create();
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->call('deleteAccount', $target->id)
+        ->assertHasNoErrors();
+
+    expect(User::find($target->id))->toBeNull()
+        ->and(User::withTrashed()->findOrFail($target->id)->trashed())->toBeTrue()
+        ->and(User::withTrashed()->findOrFail($target->id)->role)->toBe(UserRole::GUEST)
+        ->and(User::withTrashed()->findOrFail($target->id)->assignedRoles())->toBe([UserRole::GUEST]);
+});
+
+test('admin can soft delete multiple selected accounts and reset each role to guest', function () {
+    $admin = User::factory()->administrator()->create();
+    $equitiesUser = User::factory()->equities()->create();
+    $cryptoUser = User::factory()->crypto()->create();
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->assertSeeHtml('wire:model="selectedAccountIds"')
+        ->set('selectedAccountIds', [$equitiesUser->id, $cryptoUser->id])
+        ->assertSeeHtml('wire:click="deleteSelectedAccounts"')
+        ->call('deleteSelectedAccounts')
+        ->assertHasNoErrors();
+
+    foreach ([$equitiesUser, $cryptoUser] as $user) {
+        $deleted = User::withTrashed()->findOrFail($user->id);
+        expect($deleted->trashed())->toBeTrue()
+            ->and($deleted->role)->toBe(UserRole::GUEST);
+    }
+});
+
+test('bulk account deletion rejects protected users without partially deleting selected accounts', function () {
+    $admin = User::factory()->administrator()->create();
+    $target = User::factory()->equities()->create();
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->set('selectedAccountIds', [$target->id, $admin->id])
+        ->call('deleteSelectedAccounts')
+        ->assertHasErrors(['account']);
+
+    expect(User::find($target->id))->not->toBeNull()
+        ->and(User::find($admin->id))->not->toBeNull();
+});
+
+test('permanent deletion is limited to already soft deleted accounts and requires explicit confirmation', function () {
+    $admin = User::factory()->administrator()->create();
+    $activeTarget = User::factory()->guest()->create();
+    $deletedTarget = User::factory()->guest()->create();
+    $deletedTarget->delete();
+    $watchlist = Watchlist::factory()->create(['user_id' => $deletedTarget->id]);
+
+    $component = Livewire::actingAs($admin)->test(ManageAccounts::class)
+        ->set('showDeletedAccounts', true);
+
+    $component->assertSeeHtml('wire:confirm="Are you sure you want to permanently delete this account? This cannot be undone."')
+        ->call('permanentlyDeleteAccount', $activeTarget->id)
+        ->assertHasErrors(['account']);
+
+    expect(User::find($activeTarget->id))->not->toBeNull();
+
+    $component->call('permanentlyDeleteAccount', $deletedTarget->id)
+        ->assertHasNoErrors();
+
+    expect(User::withTrashed()->find($deletedTarget->id))->toBeNull()
+        ->and(Watchlist::find($watchlist->id))->toBeNull();
 });
 
 test('admin can apply credit and debit adjustments to an account', function () {

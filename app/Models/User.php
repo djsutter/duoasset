@@ -7,6 +7,7 @@ use App\Notifications\AccountActivationNotification;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -22,7 +23,7 @@ use Throwable;
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasFactory, Notifiable;
+    use HasFactory, Notifiable, SoftDeletes;
 
     public const ANONYMOUS_EMAIL = 'anonymous@duoasset.local';
 
@@ -51,6 +52,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'notify_eps_revisions' => true,
         'notify_stock_buy_setup' => false,
         'email_setup_scoring_digest' => false,
+        'notify_watchlist_alerts' => true,
     ];
 
     /**
@@ -67,6 +69,7 @@ class User extends Authenticatable implements MustVerifyEmail
         'notify_eps_revisions',
         'notify_stock_buy_setup',
         'email_setup_scoring_digest',
+        'notify_watchlist_alerts',
         'role',
         'assigned_roles',
         'view_mode',
@@ -117,6 +120,7 @@ class User extends Authenticatable implements MustVerifyEmail
             'notify_eps_revisions' => 'boolean',
             'notify_stock_buy_setup' => 'boolean',
             'email_setup_scoring_digest' => 'boolean',
+            'notify_watchlist_alerts' => 'boolean',
             'role' => UserRole::class,
             'assigned_roles' => 'array',
             'is_anonymous' => 'boolean',
@@ -395,11 +399,14 @@ class User extends Authenticatable implements MustVerifyEmail
      */
     public function isSubscribedToDigest(string $category): bool
     {
-        if ($this->isAnonymousUser()) {
+        if ($this->trashed() || $this->isAnonymousUser()) {
             return false;
         }
 
         if ($category === NotificationDigestDelivery::CATEGORY_EPS_SURPRISE) {
+            if (! $this->hasNotificationTypeAvailable(NotificationOptOut::TYPE_EARNINGS)) {
+                return false;
+            }
             if (! $this->email_eps_surprise_digest || ! $this->notify_eps_earnings) {
                 return false;
             }
@@ -408,6 +415,9 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         if ($category === NotificationDigestDelivery::CATEGORY_SETUP_SCORING) {
+            if (! $this->hasNotificationTypeAvailable(NotificationOptOut::TYPE_BUY_SETUP)) {
+                return false;
+            }
             if (! $this->email_setup_scoring_digest || ! $this->notify_stock_buy_setup) {
                 return false;
             }
@@ -416,6 +426,66 @@ class User extends Authenticatable implements MustVerifyEmail
         }
 
         return false;
+    }
+
+    /**
+     * Notification types available to this account's current role.
+     * Guests receive only the capped EPS surprise preview.
+     *
+     * @return list<string>
+     */
+    public function availableNotificationTypes(): array
+    {
+        if ($this->trashed() || $this->isAnonymousUser() || ! $this->hasStockAccess()) {
+            return [];
+        }
+
+        $types = [NotificationOptOut::TYPE_EARNINGS];
+        if ($this->hasRole(UserRole::GUEST)) {
+            return $types;
+        }
+
+        return [
+            ...$types,
+            NotificationOptOut::TYPE_REVISION,
+            NotificationOptOut::TYPE_BUY_SETUP,
+            NotificationOptOut::TYPE_WATCHLIST,
+        ];
+    }
+
+    public function hasNotificationTypeAvailable(string $itemType): bool
+    {
+        return in_array($itemType, $this->availableNotificationTypes(), true);
+    }
+
+    public function setNotificationPreference(string $itemType, bool $enabled): void
+    {
+        abort_unless($this->hasNotificationTypeAvailable($itemType), 403);
+
+        match ($itemType) {
+            NotificationOptOut::TYPE_EARNINGS => $this->setEarningsNotificationPreference($enabled),
+            NotificationOptOut::TYPE_REVISION => $this->notify_eps_revisions = $enabled,
+            NotificationOptOut::TYPE_BUY_SETUP => $this->setSetupNotificationPreference($enabled),
+            NotificationOptOut::TYPE_WATCHLIST => $this->notify_watchlist_alerts = $enabled,
+        };
+
+        $this->save();
+
+        NotificationOptOut::getOrCreate($this->email, $itemType, $this->id)
+            ->forceFill(['opted_out_at' => $enabled ? null : now()])
+            ->save();
+    }
+
+    private function setEarningsNotificationPreference(bool $enabled): void
+    {
+        $this->email_eps_surprise_digest = $enabled;
+        $this->notify_eps_earnings = $enabled;
+    }
+
+    private function setSetupNotificationPreference(bool $enabled): void
+    {
+        $this->email_setup_scoring_digest = $enabled;
+        $this->notify_stock_buy_setup = $enabled;
     }
 
     /**

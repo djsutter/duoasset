@@ -53,6 +53,13 @@
         </div>
     @endif
 
+    @if ($errors->has('account') && ! session()->has('error'))
+        <div class="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-800/60 dark:bg-red-950/40 dark:text-red-300"
+             data-testid="account-action-error" role="alert">
+            {{ $errors->first('account') }}
+        </div>
+    @endif
+
     {{-- Filter and Search Toolbar --}}
     <div class="da-card">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-4">
@@ -75,15 +82,34 @@
                         <option value="{{ $role->value }}">{{ $role->label() }}</option>
                     @endforeach
                 </select>
+                <label class="mt-3 flex items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+                    <input type="checkbox" wire:model.live="showDeletedAccounts" class="rounded border-zinc-300 text-indigo-600" />
+                    <span>{{ __('Include deleted accounts') }}</span>
+                </label>
             </div>
         </div>
     </div>
 
     {{-- Accounts Table --}}
     <div class="da-card overflow-x-auto p-0">
+        @if (count($selectedAccountIds) > 0 && ! $showDeletedAccounts)
+            <div class="flex items-center justify-between gap-3 border-b border-zinc-200 p-4 dark:border-zinc-700">
+                <span class="text-sm text-zinc-600 dark:text-zinc-400">
+                    {{ trans_choice(':count account selected|:count accounts selected', count($selectedAccountIds), ['count' => count($selectedAccountIds)]) }}
+                </span>
+                <button type="button"
+                        wire:click="deleteSelectedAccounts"
+                        wire:confirm="{{ __('Are you sure you want to soft delete the selected accounts and reset their roles to Guest?') }}"
+                        class="da-btn-danger"
+                        data-testid="btn-delete-selected-accounts">
+                    {{ __('Delete selected') }}
+                </button>
+            </div>
+        @endif
         <table class="da-table" data-testid="accounts-table">
             <thead>
                 <tr>
+                    <th class="w-10"></th>
                     <th class="w-16">ID</th>
                     <th>{{ __('User') }}</th>
                     <th>{{ __('Role') }}</th>
@@ -96,6 +122,16 @@
             <tbody>
                 @forelse ($users as $user)
                     <tr wire:key="user-row-{{ $user->id }}" data-testid="user-row-{{ $user->id }}">
+                        <td>
+                            @if (! $user->trashed() && ! $user->isAnonymousUser() && $user->id !== auth()->id())
+                                <input type="checkbox"
+                                       wire:model="selectedAccountIds"
+                                       value="{{ $user->id }}"
+                                       class="rounded border-zinc-300 text-indigo-600"
+                                       aria-label="{{ __('Select :name', ['name' => $user->name]) }}"
+                                       data-testid="select-account-{{ $user->id }}" />
+                            @endif
+                        </td>
                         <td class="font-mono text-xs text-zinc-500">#{{ $user->id }}</td>
                         <td>
                             <div class="flex items-center gap-2">
@@ -153,6 +189,20 @@
                         </td>
                         <td class="text-right whitespace-nowrap">
                             <div class="inline-flex items-center justify-end gap-1">
+                                @if ($user->trashed())
+                                    <span class="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700 dark:bg-red-900/40 dark:text-red-300">
+                                        {{ __('Deleted') }}
+                                    </span>
+                                    @if (! $user->isAnonymousUser())
+                                        <button type="button"
+                                                wire:click="permanentlyDeleteAccount({{ $user->id }})"
+                                                wire:confirm="{{ __('Are you sure you want to permanently delete this account? This cannot be undone.') }}"
+                                                class="px-2 py-1 text-xs font-medium rounded text-red-600 hover:text-red-800 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50 transition"
+                                                data-testid="btn-permanently-delete-{{ $user->id }}">
+                                            {{ __('Permanently Delete') }}
+                                        </button>
+                                    @endif
+                                @else
                                 {{-- Assign Role Button --}}
                                 <button type="button"
                                         wire:click="openRoleModal({{ $user->id }})"
@@ -191,12 +241,22 @@
                                         data-testid="btn-history-{{ $user->id }}">
                                     {{ __('History') }}
                                 </button>
+                                @if (! $user->isAnonymousUser() && $user->id !== auth()->id())
+                                    <button type="button"
+                                            wire:click="deleteAccount({{ $user->id }})"
+                                            wire:confirm="{{ __('Are you sure you want to soft delete this account and reset its role to Guest?') }}"
+                                            class="px-2 py-1 text-xs font-medium rounded text-red-600 hover:text-red-800 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/50 transition"
+                                            data-testid="btn-delete-account-{{ $user->id }}">
+                                        {{ __('Delete') }}
+                                    </button>
+                                @endif
+                                @endif
                             </div>
                         </td>
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="7" class="text-center py-8 text-zinc-500 dark:text-zinc-400">
+                        <td colspan="8" class="text-center py-8 text-zinc-500 dark:text-zinc-400">
                             {{ __('No accounts found matching your query.') }}
                         </td>
                     </tr>

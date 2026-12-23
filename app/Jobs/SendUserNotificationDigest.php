@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\EpsSurpriseDigestNotification;
 use App\Notifications\SetupScoringDigestNotification;
 use App\Services\Notifications\EpsSurpriseDigestBuilder;
+use App\Services\Notifications\GuestEpsDigestPreview;
 use App\Services\Notifications\SetupScoringDigestBuilder;
 use App\Services\Notifications\UserWatchlistSymbolResolver;
 use Illuminate\Bus\Queueable;
@@ -129,24 +130,41 @@ class SendUserNotificationDigest implements ShouldQueue
                 return;
             }
 
-            // 5. Re-verify subscription preferences immediately before sending (Section 11).
-            $user->refresh();
-            if (! $user->isSubscribedToDigest($delivery->category)) {
+            // 5. Re-verify subscription preferences immediately before sending.
+            $user = User::find($delivery->user_id);
+            if (! $user || ! $user->isSubscribedToDigest($delivery->category)) {
                 $delivery->update([
                     'status' => NotificationDigestDelivery::STATUS_SKIPPED_UNSUBSCRIBED,
                     'summary_counts' => $digestPayload['summary_counts'] ?? [],
                     'claimed_at' => null,
                 ]);
 
-                Log::info('digest.delivery_skipped_unsubscribed', [
+                Log::info('digest.delivery_skipped_unsubscribed_before_send', [
                     'delivery_id' => $delivery->id,
-                    'scan_run_id' => $delivery->scan_run_id,
                     'category' => $delivery->category,
                     'user_id' => $delivery->user_id,
-                    'email' => $user->email,
                 ]);
 
                 return;
+            }
+
+            if ($delivery->category === NotificationDigestDelivery::CATEGORY_EPS_SURPRISE && $user->isGuest()) {
+                $digestPayload = app(GuestEpsDigestPreview::class)->limit($digestPayload);
+                if (! empty($digestPayload['is_empty'])) {
+                    $delivery->update([
+                        'status' => NotificationDigestDelivery::STATUS_SKIPPED_EMPTY,
+                        'summary_counts' => $digestPayload['summary_counts'] ?? [],
+                        'claimed_at' => null,
+                    ]);
+
+                    Log::info('digest.delivery_skipped_empty_guest_preview', [
+                        'delivery_id' => $delivery->id,
+                        'scan_run_id' => $delivery->scan_run_id,
+                        'user_id' => $user->id,
+                    ]);
+
+                    return;
+                }
             }
 
             // 6. Send the personalized digest notification.

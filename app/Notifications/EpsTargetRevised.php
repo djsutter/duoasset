@@ -56,6 +56,8 @@ class EpsTargetRevised extends Notification
             ->line($this->bodyText())
             ->action('View in DuoAsset', route('stocks.show', $this->alert->symbol));
 
+        $mail->line('[Manage email notifications]('.route('settings.notifications').')');
+
         $recipientEmail = (method_exists($notifiable, 'routeNotificationFor') ? $notifiable->routeNotificationFor('mail') : null)
             ?: ($notifiable->email ?? null);
 

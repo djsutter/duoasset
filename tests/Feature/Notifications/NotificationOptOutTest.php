@@ -54,6 +54,8 @@ test('outbound notifications include valid opt-out url with email, type, and key
         'key' => $optOut1->token,
     ]);
     expect(implode("\n", array_merge($mailMessage1->introLines, $mailMessage1->outroLines)))->toContain($expectedUrl1);
+    expect(implode("\n", array_merge($mailMessage1->introLines, $mailMessage1->outroLines)))->toContain(route('settings.notifications'));
+    expect(implode("\n", array_merge($mailMessage1->introLines, $mailMessage1->outroLines)))->toContain('[Manage email notifications]('.route('settings.notifications').')');
 
     // 2. EPS Revision
     $revisionAlert = EpsRevisionAlert::create([
@@ -82,6 +84,8 @@ test('outbound notifications include valid opt-out url with email, type, and key
         'key' => $optOut2->token,
     ]);
     expect(implode("\n", array_merge($mailMessage2->introLines, $mailMessage2->outroLines)))->toContain($expectedUrl2);
+    expect(implode("\n", array_merge($mailMessage2->introLines, $mailMessage2->outroLines)))->toContain(route('settings.notifications'));
+    expect(implode("\n", array_merge($mailMessage2->introLines, $mailMessage2->outroLines)))->toContain('[Manage email notifications]('.route('settings.notifications').')');
 
     // 3. Stock Buy Setup
     $buyAlert = StockBuySetupAlert::create([
@@ -106,6 +110,8 @@ test('outbound notifications include valid opt-out url with email, type, and key
         'key' => $optOut3->token,
     ]);
     expect(implode("\n", array_merge($mailMessage3->introLines, $mailMessage3->outroLines)))->toContain($expectedUrl3);
+    expect(implode("\n", array_merge($mailMessage3->introLines, $mailMessage3->outroLines)))->toContain(route('settings.notifications'));
+    expect(implode("\n", array_merge($mailMessage3->introLines, $mailMessage3->outroLines)))->toContain('[Manage email notifications]('.route('settings.notifications').')');
 
     // 4. Watchlist Alert
     $stock = Stock::factory()->create(['symbol' => 'AAPL']);
@@ -127,6 +133,8 @@ test('outbound notifications include valid opt-out url with email, type, and key
         'key' => $optOut4->token,
     ]);
     expect(implode("\n", array_merge($mailMessage4->introLines, $mailMessage4->outroLines)))->toContain($expectedUrl4);
+    expect(implode("\n", array_merge($mailMessage4->introLines, $mailMessage4->outroLines)))->toContain(route('settings.notifications'));
+    expect(implode("\n", array_merge($mailMessage4->introLines, $mailMessage4->outroLines)))->toContain('[Manage email notifications]('.route('settings.notifications').')');
 });
 
 test('opt-out page shows details with valid email, type, and key', function () {
@@ -196,11 +204,12 @@ test('user can opt out via public post endpoint and it updates user preferences 
 });
 
 test('opting out of one item type does not disable other types', function () {
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'email' => 'trader@example.com',
         'notify_eps_earnings' => true,
         'notify_eps_revisions' => true,
         'notify_stock_buy_setup' => true,
+        'email_setup_scoring_digest' => true,
     ]);
 
     $optOut = NotificationOptOut::getOrCreate('trader@example.com', NotificationOptOut::TYPE_EARNINGS);
@@ -258,7 +267,7 @@ test('rotating token invalidates old token', function () {
 });
 
 test('user profile settings support updating stock buy setup notifications', function () {
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'notify_eps_earnings' => true,
         'notify_eps_revisions' => true,
         'notify_stock_buy_setup' => false,

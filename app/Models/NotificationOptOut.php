@@ -59,7 +59,7 @@ class NotificationOptOut extends Model
             $userId = User::where('email', $normalizedEmail)->value('id');
         }
 
-        return static::firstOrCreate(
+        $record = static::firstOrCreate(
             [
                 'email' => $normalizedEmail,
                 'item_type' => $itemType,
@@ -69,6 +69,12 @@ class NotificationOptOut extends Model
                 'token' => Str::random(40),
             ]
         );
+
+        if ($userId && $record->user_id !== $userId) {
+            $record->forceFill(['user_id' => $userId])->save();
+        }
+
+        return $record;
     }
 
     public static function urlFor(string $email, string $itemType, ?int $userId = null): string
@@ -94,8 +100,12 @@ class NotificationOptOut extends Model
             return true;
         }
 
-        $user = User::where('email', $normalizedEmail)->first();
+        $user = User::withTrashed()->whereRaw('LOWER(email) = ?', [$normalizedEmail])->first();
         if ($user) {
+            if ($user->trashed() || ! $user->hasNotificationTypeAvailable($itemType)) {
+                return true;
+            }
+
             if ($itemType === self::TYPE_EARNINGS && (! $user->notify_eps_earnings || ! $user->email_eps_surprise_digest)) {
                 return true;
             }
@@ -103,6 +113,9 @@ class NotificationOptOut extends Model
                 return true;
             }
             if ($itemType === self::TYPE_BUY_SETUP && (! $user->notify_stock_buy_setup || ! $user->email_setup_scoring_digest)) {
+                return true;
+            }
+            if ($itemType === self::TYPE_WATCHLIST && ! $user->notify_watchlist_alerts) {
                 return true;
             }
         }
@@ -124,6 +137,8 @@ class NotificationOptOut extends Model
             } elseif ($this->item_type === self::TYPE_BUY_SETUP) {
                 $user->notify_stock_buy_setup = false;
                 $user->email_setup_scoring_digest = false;
+            } elseif ($this->item_type === self::TYPE_WATCHLIST) {
+                $user->notify_watchlist_alerts = false;
             }
             $user->save();
         }
@@ -131,10 +146,14 @@ class NotificationOptOut extends Model
 
     public function optIn(): void
     {
+        $user = $this->user ?? User::where('email', $this->email)->first();
+        if ($user && ! $user->hasNotificationTypeAvailable($this->item_type)) {
+            return;
+        }
+
         $this->update(['opted_out_at' => null]);
 
-        $user = $this->user ?? User::where('email', $this->email)->first();
-        if ($user) {
+        if ($user && ! $user->trashed()) {
             if ($this->item_type === self::TYPE_EARNINGS) {
                 $user->notify_eps_earnings = true;
                 $user->email_eps_surprise_digest = true;
@@ -143,6 +162,8 @@ class NotificationOptOut extends Model
             } elseif ($this->item_type === self::TYPE_BUY_SETUP) {
                 $user->notify_stock_buy_setup = true;
                 $user->email_setup_scoring_digest = true;
+            } elseif ($this->item_type === self::TYPE_WATCHLIST) {
+                $user->notify_watchlist_alerts = true;
             }
             $user->save();
         }

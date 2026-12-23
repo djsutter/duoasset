@@ -92,8 +92,8 @@ it('sends exactly one EPS digest email per subscribed user per completed scanner
         'market_data.earnings_scanner.exchanges' => ['NYSE', 'NASDAQ'],
     ]);
 
-    $subscriber = User::factory()->create(['email_eps_surprise_digest' => true]);
-    $unsubscribed = User::factory()->create(['email_eps_surprise_digest' => false]);
+    $subscriber = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
+    $unsubscribed = User::factory()->equities()->create(['email_eps_surprise_digest' => false]);
     seedWatchlistForUser($subscriber, ['NVDA']);
 
     $surprises = [];
@@ -158,7 +158,7 @@ it('sends exactly one EPS digest email per subscribed user per completed scanner
 it('prioritizes all qualifying watchlist surprises and misses without applying the 50/20 market-wide caps to watchlist sections', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
 
     // Watchlist has 55 positive surprises and 25 negative misses
     $watchedBeats = [];
@@ -252,7 +252,7 @@ it('prioritizes all qualifying watchlist surprises and misses without applying t
 it('builds a global Top 60 EPS Score leaderboard where watchlist items compete on global rank and show a star indicator', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
     // Watchrank3 will rank #3 overall (score 115); Watchrank95 will rank #75 overall (score 40)
     seedWatchlistForUser($user, ['WATCHRANK3', 'WATCHRANK75']);
 
@@ -311,8 +311,8 @@ it('builds a global Top 60 EPS Score leaderboard where watchlist items compete o
 it('delivers market-wide rankings to users without watchlists and omits empty watchlist sections', function () {
     Notification::fake();
 
-    $userWithNoWatchlist = User::factory()->create(['email_eps_surprise_digest' => true]);
-    $userWithWatchlist = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $userWithNoWatchlist = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
+    $userWithWatchlist = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
     seedWatchlistForUser($userWithWatchlist, ['NVDA']);
 
     $run = EarningsScanRun::create([
@@ -361,7 +361,7 @@ it('delivers market-wide rankings to users without watchlists and omits empty wa
 it('consolidates duplicate reporting periods for the same symbol in a single run and creates separate digests only for new runs', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
 
     $run1 = EarningsScanRun::create([
         'started_at' => now()->subHour(),

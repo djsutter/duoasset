@@ -68,6 +68,20 @@ class SendEarningsAlert implements ShouldQueue
             })
             ->chunkById(100, function ($users) use ($notification, $alertType, $alertId, &$userCount) {
                 foreach ($users as $user) {
+                    $user = User::find($user->id);
+                    if (! $user) {
+                        continue;
+                    }
+
+                    if ($user->isGuest()) {
+                        Log::info('earnings.guest_individual_alert_skipped', [
+                            'user_id' => $user->id,
+                            'alert_id' => $alertId,
+                        ]);
+
+                        continue;
+                    }
+
                     if (NotificationOptOut::isOptedOut($user->email, $alertType)) {
                         Log::info('earnings.user_opted_out_skipped', [
                             'user_id' => $user->id,
@@ -117,7 +131,8 @@ class SendEarningsAlert implements ShouldQueue
 
         // Optional plain email recipient configured via env.
         $extra = config('market_data.earnings_scanner.notification_email');
-        if ($extra && ! NotificationOptOut::isOptedOut($extra, $alertType)) {
+        $extraUser = $extra ? User::where('email', strtolower(trim($extra)))->first() : null;
+        if ($extra && ! $extraUser?->isGuest() && ! NotificationOptOut::isOptedOut($extra, $alertType)) {
             try {
                 Log::info('earnings.notifying_extra_email', [
                     'alert_id' => $alertId,

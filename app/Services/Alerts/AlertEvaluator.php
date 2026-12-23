@@ -3,6 +3,7 @@
 namespace App\Services\Alerts;
 
 use App\Enums\AlertRuleType;
+use App\Models\NotificationOptOut;
 use App\Models\Stock;
 use App\Models\WatchlistAlertEvent;
 use App\Models\WatchlistAlertRule;
@@ -140,6 +141,18 @@ class AlertEvaluator
         $user = $item->watchlist?->user;
         if (! $user) {
             Log::info('alerts.watchlist_no_user', ['event_id' => $event->id]);
+
+            return;
+        }
+
+        if (
+            ! $user->hasNotificationTypeAvailable(NotificationOptOut::TYPE_WATCHLIST)
+            || NotificationOptOut::isOptedOut($user->email, NotificationOptOut::TYPE_WATCHLIST)
+        ) {
+            Log::info('alerts.watchlist_notifications_disabled', [
+                'event_id' => $event->id,
+                'user_id' => $user->id,
+            ]);
 
             return;
         }

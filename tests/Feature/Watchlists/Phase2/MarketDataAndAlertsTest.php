@@ -71,7 +71,7 @@ function p2MakeStock(string $symbol = 'AAPL', string $currency = 'USD'): Stock
 
 function p2MakeItem(Stock $stock, ?User $user = null): WatchlistItem
 {
-    $user ??= User::factory()->create();
+    $user ??= User::factory()->equities()->create();
     $w = Watchlist::factory()->create(['user_id' => $user->id]);
 
     return WatchlistItem::factory()->create([
@@ -195,6 +195,27 @@ test('price below rule triggers only when price drops to or under target', funct
     ])->save();
     app(AlertEvaluator::class)->evaluateStock($stock->fresh());
     expect(WatchlistAlertEvent::count())->toBe(1);
+});
+
+test('soft-deleted watchlist owners receive no alert notifications', function () {
+    Notification::fake();
+
+    $user = User::factory()->equities()->create();
+    $stock = p2MakeStock('DEAD');
+    $stock->forceFill(['last_price' => FiatMoney::fromDecimal('175.00', 'USD')])->save();
+    $item = p2MakeItem($stock, $user);
+    WatchlistAlertRule::factory()->create([
+        'watchlist_item_id' => $item->id,
+        'type' => AlertRuleType::PriceAbove->value,
+        'severity' => AlertSeverity::Warning->value,
+        'currency' => 'USD',
+        'target_price' => FiatMoney::fromDecimal('150.00', 'USD'),
+    ]);
+    $user->delete();
+
+    app(AlertEvaluator::class)->evaluateStock($stock->fresh());
+
+    Notification::assertNothingSent();
 });
 
 test('percent change rule triggers above its bps threshold', function () {

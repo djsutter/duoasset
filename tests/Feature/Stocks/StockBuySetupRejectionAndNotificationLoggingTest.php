@@ -102,8 +102,9 @@ test('evaluate stock buy setup job logs rejection when symbol fails gates', func
 test('send stock buy setup alert job logs notification steps and delivers to users and extra email', function () {
     Notification::fake();
 
-    $user = User::factory()->create([
+    $user = User::factory()->equities()->create([
         'notify_stock_buy_setup' => true,
+        'email_setup_scoring_digest' => true,
     ]);
 
     $alert = StockBuySetupAlert::create([

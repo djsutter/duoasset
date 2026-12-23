@@ -22,6 +22,11 @@
         </div>
 
         <div style="padding:20px 24px;">
+            @if (! empty($digest['is_guest_preview']))
+                <p style="margin:0 0 18px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:6px;background:#eef2ff;color:#3730a3;font-size:13px;">
+                    Guest preview: Showing up to {{ \App\Services\Notifications\GuestEpsDigestPreview::RESULTS_LIMIT }} EPS results.
+                </p>
+            @endif
             <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;padding:14px 16px;margin-bottom:24px;">
                 <p style="margin:0 0 8px;font-size:14px;font-weight:600;color:#0f172a;">Summary</p>
                 <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:#334155;">

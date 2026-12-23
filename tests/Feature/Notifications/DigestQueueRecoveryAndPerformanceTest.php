@@ -24,7 +24,7 @@ uses(RefreshDatabase::class);
 it('prevents duplicate logical digest deliveries when coordinator runs multiple times or workers race', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
 
     $run = EarningsScanRun::create([
         'started_at' => now()->subMinute(),
@@ -74,7 +74,7 @@ it('prevents duplicate logical digest deliveries when coordinator runs multiple 
 it('prevents concurrent workers from claiming a digest that is already actively processing', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
     $run = EarningsScanRun::create([
         'started_at' => now()->subMinute(),
         'completed_at' => now(),
@@ -99,7 +99,7 @@ it('prevents concurrent workers from claiming a digest that is already actively 
 it('tracks failed deliveries with last_error and preserves watchlist snapshot across retries', function () {
     Queue::fake([SendUserNotificationDigest::class]);
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
     $provisioner = new \App\Services\Stocks\StockProvisioner(null);
     $stock = $provisioner->findOrCreate('NVDA', 'NASDAQ', 'NVIDIA Corp');
     $watchlist = Watchlist::create([
@@ -188,7 +188,7 @@ it('tracks failed deliveries with last_error and preserves watchlist snapshot ac
 it('does not generate digests for incomplete, failed, or empty scanner runs and never mixes results across runs', function () {
     Notification::fake();
 
-    $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+    $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
 
     // 1. Incomplete ('running') scan run
     $runningScan = EarningsScanRun::create([
@@ -334,7 +334,7 @@ it('computes global rankings once per scanner run and personalizes efficiently a
     $users = [];
     $provisioner = new \App\Services\Stocks\StockProvisioner(null);
     for ($u = 1; $u <= 10; $u++) {
-        $user = User::factory()->create(['email_eps_surprise_digest' => true]);
+        $user = User::factory()->equities()->create(['email_eps_surprise_digest' => true]);
         if ($u <= 5) {
             $sym = sprintf('SYM%04d', $u * 10);
             $stock = $provisioner->findOrCreate($sym, 'NASDAQ', "Company {$sym}");

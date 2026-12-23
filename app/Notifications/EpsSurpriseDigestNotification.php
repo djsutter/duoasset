@@ -76,7 +76,7 @@ class EpsSurpriseDigestNotification extends Notification
             'digest' => $this->digest,
             'completedAt' => $completedAtFormatted,
             'dashboardUrl' => url('/watchlist/earnings-surprises'),
-            'managePreferencesUrl' => route('settings.profile'),
+            'managePreferencesUrl' => route('settings.notifications'),
             'unsubscribeCategoryUrl' => route('notifications.unsubscribe.confirm', [
                 'category' => NotificationDigestDelivery::CATEGORY_EPS_SURPRISE,
             ]),
