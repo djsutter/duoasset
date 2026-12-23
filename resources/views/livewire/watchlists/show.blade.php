@@ -266,9 +266,24 @@
 
     {{-- Items table --}}
     <div class="da-card p-0 overflow-x-auto">
+        @can('update', $watchlist)
+            <div class="flex items-center gap-3 border-b border-zinc-200 p-3 dark:border-zinc-800">
+                <button type="button"
+                        wire:click="removeSelectedItems"
+                        wire:confirm="{{ __('Remove the selected stocks?') }}"
+                        @disabled(count($selectedItemIds) === 0)
+                        class="da-btn-danger disabled:cursor-not-allowed disabled:opacity-50">
+                    {{ __('Remove selected') }}
+                </button>
+                <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ __(':count selected', ['count' => count($selectedItemIds)]) }}</span>
+            </div>
+        @endcan
         <table class="da-table">
             <thead>
                 <tr>
+                    @can('update', $watchlist)
+                        <th class="w-10"></th>
+                    @endcan
                     <th><button type="button" wire:click="sortBy('symbol')" class="da-sort">{{ __('Symbol') }}</button></th>
                     <th>{{ __('Exchange') }}</th>
                     <th>{{ __('Currency') }}</th>
@@ -292,7 +307,16 @@
             </thead>
             <tbody>
             @forelse ($items as $item)
-                <tr>
+                <tr wire:key="watchlist-item-{{ $item->id }}">
+                    @can('update', $watchlist)
+                        <td>
+                            <input type="checkbox"
+                                   wire:model.live="selectedItemIds"
+                                   value="{{ $item->id }}"
+                                   aria-label="{{ __('Select :symbol', ['symbol' => $item->stock->symbol]) }}"
+                                   class="rounded border-zinc-300 text-indigo-600 shadow-sm focus:ring-indigo-500 dark:border-zinc-700" />
+                        </td>
+                    @endcan
                     <td class="font-mono font-semibold">
                         <x-ticker-link :symbol="$item->stock->symbol" />
                     </td>
@@ -326,7 +350,7 @@
                 </tr>
             @empty
                 <tr>
-                    <td colspan="{{ auth()->user()?->can('update', $watchlist) ? 17 : 16 }}" class="text-center text-zinc-500 py-6">
+                    <td colspan="{{ auth()->user()?->can('update', $watchlist) ? 18 : 16 }}" class="text-center text-zinc-500 py-6">
                         {{ __('No stocks in this watchlist yet.') }}
                     </td>
                 </tr>

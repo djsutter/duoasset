@@ -129,6 +129,11 @@ test('regular users cannot edit, delete, or add items to a global watchlist', fu
     Livewire::test(Show::class, ['watchlist' => $global])
         ->call('removeItem', $item->id)
         ->assertForbidden();
+
+    Livewire::test(Show::class, ['watchlist' => $global])
+        ->set('selectedItemIds', [$item->id])
+        ->call('removeSelectedItems')
+        ->assertForbidden();
 });
 
 test('administrator can edit and modify items on a global watchlist', function () {

@@ -257,6 +257,47 @@ test('a user can remove a stock from a watchlist', function () {
     $this->assertDatabaseMissing('watchlist_items', ['id' => $item->id]);
 });
 
+test('a user can remove multiple selected stocks without affecting other watchlists', function () {
+    $user = User::factory()->create();
+    $watchlist = Watchlist::factory()->create(['user_id' => $user->id]);
+    $otherWatchlist = Watchlist::factory()->create(['user_id' => $user->id]);
+    $firstStock = makeStock(['symbol' => 'ONE']);
+    $secondStock = makeStock(['symbol' => 'TWO']);
+    $otherStock = makeStock(['symbol' => 'THREE']);
+    $firstItem = WatchlistItem::factory()->create(['watchlist_id' => $watchlist->id, 'stock_id' => $firstStock->id]);
+    $secondItem = WatchlistItem::factory()->create(['watchlist_id' => $watchlist->id, 'stock_id' => $secondStock->id]);
+    $otherItem = WatchlistItem::factory()->create(['watchlist_id' => $otherWatchlist->id, 'stock_id' => $otherStock->id]);
+
+    Livewire::actingAs($user)
+        ->test(WatchlistShow::class, ['watchlist' => $watchlist])
+        ->set('selectedItemIds', [$firstItem->id, $secondItem->id])
+        ->call('removeSelectedItems')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseMissing('watchlist_items', ['id' => $firstItem->id]);
+    $this->assertDatabaseMissing('watchlist_items', ['id' => $secondItem->id]);
+    $this->assertDatabaseHas('watchlist_items', ['id' => $otherItem->id]);
+});
+
+test('bulk removal ignores selected items that are not visible through current filters', function () {
+    $user = User::factory()->create();
+    $watchlist = Watchlist::factory()->create(['user_id' => $user->id]);
+    $visibleStock = makeStock(['symbol' => 'VISIBLE']);
+    $filteredStock = makeStock(['symbol' => 'FILTERED']);
+    $visibleItem = WatchlistItem::factory()->create(['watchlist_id' => $watchlist->id, 'stock_id' => $visibleStock->id]);
+    $filteredItem = WatchlistItem::factory()->create(['watchlist_id' => $watchlist->id, 'stock_id' => $filteredStock->id]);
+
+    Livewire::actingAs($user)
+        ->test(WatchlistShow::class, ['watchlist' => $watchlist])
+        ->set('search', 'VISIBLE')
+        ->set('selectedItemIds', [$visibleItem->id, $filteredItem->id])
+        ->call('removeSelectedItems')
+        ->assertHasNoErrors();
+
+    $this->assertDatabaseMissing('watchlist_items', ['id' => $visibleItem->id]);
+    $this->assertDatabaseHas('watchlist_items', ['id' => $filteredItem->id]);
+});
+
 test('sort by symbol orders items correctly', function () {
     $user = User::factory()->create();
     $w = Watchlist::factory()->create(['user_id' => $user->id]);

@@ -41,6 +41,43 @@
                         </span>
                     @endif
                 </div>
+
+                @if ($assetType === 'stock')
+                    <div class="mt-4 max-w-xl" data-testid="stock-watchlist-controls">
+                        @if ($watchlists->isNotEmpty())
+                            <label for="stock-watchlist-select" class="da-label">{{ __('Add to watchlist') }}</label>
+                            <div class="flex flex-col gap-2 sm:flex-row">
+                                <select id="stock-watchlist-select"
+                                        wire:model.live="selectedWatchlistId"
+                                        class="da-input min-w-0 flex-1">
+                                    <option value="" @selected(! $selectedWatchlistId)>{{ __('Select a watchlist') }}</option>
+                                    @foreach ($watchlists as $watchlist)
+                                        <option value="{{ $watchlist->id }}" @selected((int) $selectedWatchlistId === $watchlist->id)>
+                                            {{ $watchlist->name }}{{ $watchlist->is_global ? ' ('.__('Global').')' : '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <button type="button"
+                                        wire:click="watch"
+                                        wire:loading.attr="disabled"
+                                        @disabled(! $selectedWatchlistId)
+                                        class="da-btn-primary disabled:cursor-not-allowed disabled:opacity-50">
+                                    {{ __('Watch') }}
+                                </button>
+                            </div>
+                        @else
+                            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                                {{ __('Create a watchlist before adding this stock.') }}
+                                <a href="{{ route('watchlists.index') }}" class="font-medium text-indigo-600 hover:underline dark:text-indigo-400">{{ __('Create a watchlist') }}</a>
+                            </p>
+                        @endif
+                        @error('selectedWatchlistId') <p class="da-error">{{ $message }}</p> @enderror
+                        @error('watchlist') <p class="da-error">{{ $message }}</p> @enderror
+                        @if ($watchlistStatus)
+                            <p class="mt-2 text-sm text-green-700 dark:text-green-400" role="status">{{ $watchlistStatus }}</p>
+                        @endif
+                    </div>
+                @endif
             </div>
 
             {{-- Price & Key Metrics --}}

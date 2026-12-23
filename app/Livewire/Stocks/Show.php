@@ -3,13 +3,20 @@
 namespace App\Livewire\Stocks;
 
 use App\Exceptions\MarketDataProviderException;
+use App\Enums\Currency;
+use App\Enums\Exchange;
+use App\Enums\MoatLevel;
 use App\Models\Stock;
 use App\Models\StockBuySetupAlert;
+use App\Models\Watchlist;
+use App\Models\WatchlistItem;
 use App\Services\MarketData\MarketDataProvider;
 use App\Services\Stocks\InstrumentClassifier;
 use App\Services\Stocks\InstrumentNewsService;
 use App\Services\Stocks\StockBuySetupScorer;
 use App\Services\Stocks\StockChartService;
+use App\Services\Stocks\StockProvisioner;
+use App\Services\Watchlists\WatchlistResolver;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -24,6 +31,10 @@ class Show extends Component
     public array $instrumentMeta = [];
 
     public ?Stock $stock = null;
+
+    public ?int $selectedWatchlistId = null;
+
+    public ?string $watchlistStatus = null;
 
     public ?array $quote = null;
 
@@ -124,6 +135,10 @@ class Show extends Component
 
         $this->instrumentMeta = $classifier->resolve($this->symbol, $this->quote, $this->profile);
         $this->assetType = $this->instrumentMeta['asset_type'] ?? InstrumentClassifier::TYPE_STOCK;
+
+        if ($this->assetType === InstrumentClassifier::TYPE_STOCK) {
+            $this->initializeWatchlistSelection();
+        }
 
         // 3. Retrieve latest persisted setup alert and alerts by setup type
         $this->loadSetupAlerts($scorer);
@@ -458,8 +473,142 @@ class Show extends Component
         $this->dispatch('timezone-updated', timezone: $timezone);
     }
 
+    public function updatedSelectedWatchlistId($value): void
+    {
+        if ($value === null || $value === '') {
+            session()->forget($this->watchlistSelectionSessionKey());
+
+            return;
+        }
+
+        $watchlist = Watchlist::find((int) $value);
+        if (! $watchlist) {
+            $this->selectedWatchlistId = null;
+            session()->forget($this->watchlistSelectionSessionKey());
+
+            return;
+        }
+
+        $this->authorize('update', $watchlist);
+        $this->selectedWatchlistId = $watchlist->id;
+        session()->put($this->watchlistSelectionSessionKey(), $watchlist->id);
+        $this->watchlistStatus = null;
+        $this->resetErrorBag('selectedWatchlistId');
+        $this->resetErrorBag('watchlist');
+    }
+
+    public function watch(StockProvisioner $provisioner): void
+    {
+        $symbol = strtoupper(trim($this->symbol));
+        if (! preg_match('/^[A-Za-z0-9_.\-]{1,20}$/', $symbol)) {
+            $this->addError('watchlist', __('Invalid stock symbol.'));
+
+            return;
+        }
+
+        $authResolver = app(\App\Services\Auth\AuthorizationResolver::class);
+        if (
+            $this->assetType !== InstrumentClassifier::TYPE_STOCK
+            || app(InstrumentClassifier::class)->isFutures($symbol)
+            || ! $authResolver->canAccessStocks(auth()->user())
+        ) {
+            abort(403);
+        }
+
+        if (! $this->selectedWatchlistId) {
+            $this->addError('selectedWatchlistId', __('Select a watchlist first.'));
+
+            return;
+        }
+
+        $watchlist = Watchlist::findOrFail($this->selectedWatchlistId);
+        $this->authorize('update', $watchlist);
+
+        $stock = Stock::where('symbol', $symbol)->first();
+        if (! $stock) {
+            $exchange = Exchange::tryFrom(strtoupper((string) $this->exchange))?->value;
+            $stock = $provisioner->findOrCreate(
+                $symbol,
+                $exchange,
+                $this->companyName ?: $symbol,
+            );
+
+            $currency = Currency::tryFrom(strtoupper($this->currencyCode));
+            if ($currency && $stock->currency !== $currency) {
+                $stock->currency = $currency;
+                $stock->save();
+            }
+        }
+
+        if ($watchlist->items()->where('stock_id', $stock->id)->exists()) {
+            $this->addError('watchlist', __('This stock is already in the watchlist.'));
+
+            return;
+        }
+
+        WatchlistItem::create([
+            'watchlist_id' => $watchlist->id,
+            'stock_id' => $stock->id,
+            'moat_level' => MoatLevel::Medium->value,
+            'currency' => $stock->currency->value,
+        ]);
+
+        $this->watchlistStatus = __('Stock added to watchlist.');
+        $this->resetErrorBag('selectedWatchlistId');
+        $this->resetErrorBag('watchlist');
+    }
+
+    private function initializeWatchlistSelection(): void
+    {
+        $watchlists = $this->editableWatchlists();
+        $rememberedId = session($this->watchlistSelectionSessionKey());
+        $remembered = $rememberedId ? $watchlists->firstWhere('id', (int) $rememberedId) : null;
+
+        if ($remembered) {
+            $this->selectedWatchlistId = $remembered->id;
+
+            return;
+        }
+
+        if ($rememberedId) {
+            session()->forget($this->watchlistSelectionSessionKey());
+        }
+
+        $default = app(WatchlistResolver::class)->resolveForUser(auth()->user());
+        $editableDefault = $default ? $watchlists->firstWhere('id', $default->id) : null;
+        $this->selectedWatchlistId = ($editableDefault ?? $watchlists->first())?->id;
+    }
+
+    private function editableWatchlists(): \Illuminate\Support\Collection
+    {
+        $user = auth()->user();
+        if (! $user) {
+            return collect();
+        }
+
+        return Watchlist::query()
+            ->where(function ($query) use ($user) {
+                $query->where(function ($query) use ($user) {
+                    $query->where('user_id', $user->id)->where('is_global', false);
+                })->orWhere('is_global', true);
+            })
+            ->orderBy('name')
+            ->get()
+            ->filter(fn (Watchlist $watchlist) => $user->can('update', $watchlist))
+            ->values();
+    }
+
+    private function watchlistSelectionSessionKey(): string
+    {
+        return 'stocks.watchlist_selection.'.auth()->id();
+    }
+
     public function render(): \Illuminate\Contracts\View\View
     {
-        return view('livewire.stocks.show');
+        return view('livewire.stocks.show', [
+            'watchlists' => $this->assetType === InstrumentClassifier::TYPE_STOCK
+                ? $this->editableWatchlists()
+                : collect(),
+        ]);
     }
 }

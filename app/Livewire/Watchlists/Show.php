@@ -40,6 +40,9 @@ class Show extends Component
 
     public ?string $filterMoatLevel = null;
 
+    /** @var array<int, int|string> */
+    public array $selectedItemIds = [];
+
     // add-stock form state
     public bool $showAddForm = false;
 
@@ -365,7 +368,40 @@ class Show extends Component
             ->firstOrFail();
 
         $item->delete();
+        $this->selectedItemIds = array_values(array_filter(
+            $this->selectedItemIds,
+            fn ($selectedId) => (int) $selectedId !== $itemId,
+        ));
         session()->flash('status', __('Stock removed from watchlist.'));
+    }
+
+    public function removeSelectedItems(): void
+    {
+        $this->authorize('update', $this->watchlist);
+
+        $validated = validator(
+            ['selectedItemIds' => $this->selectedItemIds],
+            ['selectedItemIds' => ['array'], 'selectedItemIds.*' => ['integer', 'min:1']],
+        )->validate();
+
+        if ($validated['selectedItemIds'] === []) {
+            return;
+        }
+
+        $items = $this->buildQuery()
+            ->whereIn('watchlist_items.id', $validated['selectedItemIds'])
+            ->get();
+
+        foreach ($items as $item) {
+            $item->delete();
+        }
+
+        $removedCount = $items->count();
+        $this->selectedItemIds = [];
+
+        if ($removedCount > 0) {
+            session()->flash('status', trans_choice('Removed :count stock from watchlist.|Removed :count stocks from watchlist.', $removedCount, ['count' => $removedCount]));
+        }
     }
 
     public function clearFilters(): void

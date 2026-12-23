@@ -4,6 +4,8 @@ use App\Livewire\Stocks\Show as StockShow;
 use App\Models\Currency;
 use App\Models\StockBuySetupAlert;
 use App\Models\User;
+use App\Models\Watchlist;
+use App\Models\WatchlistItem;
 use App\Services\MarketData\FakeMarketDataProvider;
 use App\Services\MarketData\MarketDataProvider;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -61,6 +63,126 @@ test('authenticated user can view stock analysis page for standard symbols', fun
     $response->assertSee('ARVN');
     $response->assertSee('Arvinas Inc');
     $response->assertSee('28.50');
+});
+
+test('stock page defaults to the default watchlist and remembers the latest selection when watching', function () {
+    $user = User::factory()->equities()->create();
+    $defaultWatchlist = Watchlist::factory()->create([
+        'user_id' => $user->id,
+        'name' => 'Default list',
+        'is_default' => true,
+    ]);
+    $otherWatchlist = Watchlist::factory()->create([
+        'user_id' => $user->id,
+        'name' => 'Other list',
+    ]);
+    $fake = new FakeMarketDataProvider;
+    $fake->profiles['ARVN'] = [
+        'symbol' => 'ARVN',
+        'company_name' => 'Arvinas Inc',
+        'exchange' => 'NASDAQ',
+        'currency' => 'USD',
+    ];
+    app()->instance(MarketDataProvider::class, $fake);
+
+    $component = Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSet('selectedWatchlistId', $defaultWatchlist->id)
+        ->assertSee('Watch')
+        ->set('selectedWatchlistId', $otherWatchlist->id)
+        ->call('watch')
+        ->assertHasNoErrors();
+
+    $component->call('watch')->assertHasErrors(['watchlist']);
+
+    $item = WatchlistItem::query()->where('watchlist_id', $otherWatchlist->id)->first();
+    expect($item)->not->toBeNull()
+        ->and($item->stock->symbol)->toBe('ARVN')
+        ->and($item->currency)->toBe($item->stock->currency->value)
+        ->and($item->moat_level->value)->toBe('medium')
+        ->and(WatchlistItem::where('watchlist_id', $otherWatchlist->id)->count())->toBe(1);
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSet('selectedWatchlistId', $otherWatchlist->id);
+});
+
+test('regular users cannot select a read-only global watchlist from a stock page', function () {
+    $user = User::factory()->equities()->create();
+    $watchlist = Watchlist::factory()->create(['user_id' => $user->id, 'is_default' => true]);
+    $admin = User::factory()->administrator()->create();
+    $globalWatchlist = Watchlist::factory()->global()->create([
+        'user_id' => $admin->id,
+        'name' => 'Read-only global list',
+    ]);
+    $fake = new FakeMarketDataProvider;
+    app()->instance(MarketDataProvider::class, $fake);
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSet('selectedWatchlistId', $watchlist->id)
+        ->assertDontSee('Read-only global list')
+        ->set('selectedWatchlistId', $globalWatchlist->id)
+        ->assertForbidden();
+});
+
+test('an administrator can watch a stock from the page into an editable global watchlist', function () {
+    $admin = User::factory()->administrator()->create();
+    $globalWatchlist = Watchlist::factory()->global()->create([
+        'user_id' => $admin->id,
+        'name' => 'Administrator global list',
+    ]);
+    $fake = new FakeMarketDataProvider;
+    $fake->profiles['ARVN'] = [
+        'symbol' => 'ARVN',
+        'company_name' => 'Arvinas Inc',
+        'exchange' => 'NASDAQ',
+        'currency' => 'USD',
+    ];
+    app()->instance(MarketDataProvider::class, $fake);
+
+    Livewire::actingAs($admin)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSee('Administrator global list')
+        ->set('selectedWatchlistId', $globalWatchlist->id)
+        ->call('watch')
+        ->assertHasNoErrors();
+
+    expect($globalWatchlist->items()->count())->toBe(1);
+});
+
+test('futures pages do not expose stock watchlist controls or allow stock watch actions', function () {
+    $user = User::factory()->futures()->create();
+    $fake = new FakeMarketDataProvider;
+    app()->instance(MarketDataProvider::class, $fake);
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'GCUSD'])
+        ->assertSet('assetType', 'futures')
+        ->assertDontSeeHtml('data-testid="stock-watchlist-controls"')
+        ->call('watch')
+        ->assertForbidden();
+});
+
+test('stock page falls back to the default watchlist when the remembered list is no longer available', function () {
+    $user = User::factory()->equities()->create();
+    $defaultWatchlist = Watchlist::factory()->create([
+        'user_id' => $user->id,
+        'is_default' => true,
+    ]);
+    $rememberedWatchlist = Watchlist::factory()->create(['user_id' => $user->id]);
+    $fake = new FakeMarketDataProvider;
+    app()->instance(MarketDataProvider::class, $fake);
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->set('selectedWatchlistId', $rememberedWatchlist->id);
+
+    $rememberedWatchlist->delete();
+
+    Livewire::actingAs($user)
+        ->test(StockShow::class, ['symbol' => 'ARVN'])
+        ->assertSet('selectedWatchlistId', $defaultWatchlist->id);
 });
 
 test('symbols with periods like FEO.V are handled correctly', function () {
