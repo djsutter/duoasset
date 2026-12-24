@@ -157,6 +157,90 @@
     </div>
 
     @if ($tab === 'overview')
+        @if ($managementConfigStatus)
+            <div class="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800 dark:border-emerald-800/60 dark:bg-emerald-950/40 dark:text-emerald-300" role="status">
+                {{ $managementConfigStatus }}
+            </div>
+        @endif
+
+        @php
+            $managementComponents = [
+                'capital_allocation' => 'Capital allocation',
+                'shareholder_value' => 'Shareholder value preservation',
+                'operational_execution' => 'Operational execution',
+                'earnings_reliability' => 'Earnings reliability',
+                'financial_stewardship' => 'Financial stewardship',
+                'insider_alignment' => 'Insider alignment',
+                'executive_compensation' => 'Executive compensation',
+                'leadership_stability' => 'Leadership stability',
+            ];
+        @endphp
+        <section class="da-card space-y-5" data-testid="management-quality-scoring-config">
+            <div class="flex flex-col gap-1 border-b border-zinc-200 pb-3 dark:border-zinc-800">
+                <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Management Quality Scoring') }}</h2>
+                <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Stock-level scores use locally stored financial statements and earnings data, are reused between setup scans, and do not call AI or optional FMP endpoints.') }}</p>
+            </div>
+
+            <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <label class="flex items-center gap-3 rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                    <input type="checkbox" wire:model="managementConfig.enabled" class="size-4 rounded border-zinc-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>
+                        <span class="block text-sm font-medium text-zinc-900 dark:text-white">{{ __('Enable management score processing') }}</span>
+                        <span class="block text-xs text-zinc-500">{{ __('Existing stored scores remain available when disabled.') }}</span>
+                    </span>
+                </label>
+                <div>
+                    <label class="da-label" for="management-refresh-days">{{ __('Refresh interval in days') }}</label>
+                    <input id="management-refresh-days" type="number" min="1" max="365" wire:model="managementConfig.refresh_interval_days" class="da-input">
+                    @error('managementConfig.refresh_interval_days') <p class="da-error">{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label class="da-label" for="management-min-coverage">{{ __('Minimum data coverage (%)') }}</label>
+                    <input id="management-min-coverage" type="number" min="0" max="100" step="0.1" wire:model="managementConfig.minimum_coverage_pct" class="da-input">
+                    @error('managementConfig.minimum_coverage_pct') <p class="da-error">{{ $message }}</p> @enderror
+                </div>
+            </div>
+
+            <div>
+                <h3 class="mb-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ __('Component weights') }}</h3>
+                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    @foreach ($managementComponents as $key => $label)
+                        <div>
+                            <label class="da-label" for="management-weight-{{ $key }}">{{ __($label) }}</label>
+                            <input id="management-weight-{{ $key }}" type="number" min="0" max="100" step="1" wire:model="managementConfig.component_weights.{{ $key }}" class="da-input">
+                            @error('managementConfig.component_weights.'.$key) <p class="da-error">{{ $message }}</p> @enderror
+                        </div>
+                    @endforeach
+                </div>
+                @error('managementConfig.component_weights') <p class="da-error mt-2">{{ $message }}</p> @enderror
+                <p class="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Weights are normalized during calculation and become effective on the next eligible refresh.') }}</p>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Last management run') }}</div><div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">{{ $managementLastRun ? \Illuminate\Support\Carbon::parse($managementLastRun)->format('Y-m-d H:i') : '—' }}</div></div>
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Stocks with scores') }}</div><div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format($managementScoredStockCount) }}</div></div>
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Due for recalculation') }}</div><div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format($managementDueCount) }}</div></div>
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Insufficient coverage') }}</div><div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format($managementInsufficientCount) }}</div></div>
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Failed refreshes') }}</div><div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format($managementFailedCount) }}</div></div>
+                <div class="rounded-lg bg-zinc-50 p-3 dark:bg-zinc-800/60"><div class="text-xs text-zinc-500">{{ __('Last throttle reset') }}</div><div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">{{ $lastManagementReset ? \Illuminate\Support\Carbon::parse($lastManagementReset)->format('Y-m-d H:i') : '—' }}</div><div class="text-[11px] text-zinc-500">{{ $lastManagementResetBy?->name ?? '' }}</div></div>
+            </div>
+
+            <div class="flex flex-col gap-3 border-t border-zinc-200 pt-4 sm:flex-row sm:items-center sm:justify-between dark:border-zinc-800">
+                <button type="button" wire:click="saveManagementConfig" wire:loading.attr="disabled" class="da-btn-primary" data-testid="save-management-config">
+                    {{ __('Save Management Scoring Settings') }}
+                </button>
+                <button type="button"
+                        wire:click="resetManagementScoreThrottling"
+                        wire:confirm="Resetting management score throttling will make all eligible stocks available for management score recalculation during the next setup scoring job. This may temporarily increase FMP API usage."
+                        wire:loading.attr="disabled"
+                        class="da-btn-secondary border-amber-500/50 text-amber-700 dark:text-amber-400"
+                        data-testid="reset-management-score-throttling">
+                    {{ __('Reset Management Score Throttling') }}
+                </button>
+            </div>
+            <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Resetting only advances the reset generation. It does not delete history or immediately dispatch a universe scan; the next setup scoring job processes each eligible stock once.') }}</p>
+        </section>
+
         {{-- Stat Cards --}}
         <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div class="da-card flex flex-col justify-between" data-testid="stat-card-users">

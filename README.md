@@ -9,6 +9,7 @@
   - See also: [docs/futures-and-news-timeline.md](docs/futures-and-news-timeline.md) — futures market data depth, Vela v0.9.0 API integration & local LLM evaluation
 - [Stock Buy Setup Scanner](#stock-buy-setup-scanner)
   - See also: [README_setup.md](README_setup.md) — algorithm selection & scoring-weight tuning guide
+- [Management Quality & Governance Risk](#management-quality--governance-risk)
 - [EPS Surprise Tracker (bidirectional)](#eps-surprise-tracker-bidirectional)
 - [EPS Revision Tracker](#eps-revision-tracker)
 - [Sector Money Flows](#sector-money-flows)
@@ -985,3 +986,145 @@ Stocks | Crypto | Futures
 | **Empty futures chart or missing quote for `CLUSD`, `NGUSD`, `HGUSD`** | On FMP plans where `/stable/quote` and `/stable/historical-price-eod/full` return HTTP `402` for NYMEX/COMEX energy and base metal symbols, `FmpMarketDataProvider` automatically falls back to the continuous front-month Yahoo Finance futures feed (`CL=F`, `NG=F`, `HG=F`). Ensure `FUTURES_YAHOO_FALLBACK_ENABLED=true` (default) and check `storage/logs/laravel.log` for `futures.market_data` diagnostic entries (`symbol`, `provider`, `provider_symbol`, `requested_interval`, `response_status`, `candle_count`, `error_category`). |
 | **Previously failed futures symbol still shows empty chart** | Clear cached market data for that symbol: `php artisan market-data:clear CLUSD` (and if needed `php artisan market-data:purge-database --symbol=CLUSD --type=bars --force`). |
 | **Anonymous visitors receiving `403` on `/futures/*`** | Verify `Anonymous User` has been assigned `Futures Subscriber` in `/admin/accounts` or via `php artisan tinker --execute="dump(\App\Models\User::ensureAnonymousUser()->assignedRoles());"`. |
+
+## Management Quality & Governance Risk
+
+DuoAsset stores one Management Quality Score snapshot per stock and reuses it across
+all setup types. It is deterministic and does not require AI or inference services.
+The setup attribute is named **Management Quality Score** and is disabled by default
+for every setup type, preserving existing setup scores until explicitly enabled.
+
+### Methodology and provisional thresholds
+
+The score ranges from `0` to `100`; component weights default to 20/20/15/15/10/10/5/5
+for capital allocation, shareholder value preservation, operational execution,
+earnings reliability, financial stewardship, insider alignment, executive
+compensation, and leadership stability. Component weights can be edited in
+`/admin/configuration`; the calculation normalizes them to a 100-point scale.
+These are research-based starting values, not empirically validated predictive
+weights. The score bands are `80–100` strong, `65–79` generally favourable, `50–64`
+mixed/unproven, `35–49` significant concerns, and `0–34` poor demonstrated track
+record.
+
+For each configured component, metric points are split evenly by the fixed metric
+shares in `ManagementQualityScorer`. Available points are calculated only for valid
+observations; unavailable metrics contribute neither earned points nor a zero score.
+The final score is `100 × earned points / available points`. Coverage is
+`100 × available points / applicable points`. A score is unavailable if no points are
+available or coverage is below the configurable `70%` default. The stored snapshot
+contains the score, coverage, metric inputs and calculation descriptions, component
+coverage, excluded metrics and reasons, financial as-of date, algorithm version, and
+configuration fingerprint.
+
+The initial deterministic rules are deliberately bounded and should be treated as
+provisional until historically validated:
+
+### Existing FMP endpoint requirements
+
+Management scoring reads local `CompanyFinancial` and `EarningsEvent` rows; it does
+not make endpoint calls itself. Those rows are populated by the existing market-data
+workflow, which uses these FMP Stable routes:
+
+| Existing data | Stable route | Use in DuoAsset |
+| --- | --- | --- |
+| Quarterly income statements | `income-statement` with `period=quarter` | Revenue, operating income, ROIC/share-count raw fields |
+| Quarterly balance sheets | `balance-sheet-statement` with `period=quarter` | Cash, debt, and normalized shareholders' equity |
+| Quarterly cash-flow statements | `cash-flow-statement` with `period=quarter` | Free cash flow, operating cash flow, capex, and SBC when present |
+| Earnings calendar | `earnings-calendar` | Existing actual/estimate observations persisted for earnings surprises |
+
+See FMP's [income statement](https://site.financialmodelingprep.com/developer/docs/stable/income-statement),
+[balance sheet](https://site.financialmodelingprep.com/developer/docs/stable/balance-sheet-statement),
+[cash flow](https://site.financialmodelingprep.com/developer/docs/stable/cashflow-statement),
+and [earnings calendar](https://site.financialmodelingprep.com/developer/docs/stable/earnings-calendar)
+documentation. `FmpMarketDataProvider` applies its existing cache; `PersistentMarketDataProvider`
+stores statement rows and refresh metadata. The FMP account's subscription coverage
+was not verifiable here, so no additional endpoint is assumed. Management-only refreshes
+do not issue extra requests; they reuse current local rows. If the existing ingestion
+workflow cannot populate a field (such as optional `stockBasedCompensation` or ROIC),
+that metric is excluded from coverage.
+
+| Metric | Source and lookback | Initial rule | Missing / denominator behaviour |
+| --- | --- | --- | --- |
+| ROIC | Stored income-statement raw metrics; latest report | `0%` maps to 0; `20%+` maps to 100 | Missing ROIC is excluded; no ROIC is derived from near-zero or negative invested capital. |
+| FCF trend | Stored cash-flow statements; at least 3 periods | 70% positive-period frequency plus 30% bounded first-to-last direction | Missing/insufficient periods are excluded. |
+| Capex efficiency | Latest stored FCF and capital expenditure | FCF/capex from `-1x` to `2x` maps linearly from 0 to 100 | Requires nonzero capex and FCF. |
+| Annual share change | Stored income statement weighted-average shares; approximately 300–430 days | Dilution loses 2 score points per percentage point, bounded at 0–100 | Large share-count decreases are unavailable rather than rewarded, avoiding a reverse-split bonus; provider split adjustment is not independently verified. |
+| FCF per share and SBC/revenue | Matching stored cash-flow and income periods | Per-share trend is bounded; SBC/revenue at `2%` or lower maps to 100 and `10%+` maps to 0 | Requires matched periods, shares, and positive revenue; no percentage from a near-zero denominator. |
+| Revenue and operating margin trend | Stored income statements; at least 5 revenue / 3 margin observations | Revenue `-10%` to `+20%` maps 0–100; margin change `-10` to `+10` percentage points maps 0–100 | Revenue below `$1M` at the starting observation is excluded; margins require positive revenue. |
+| Earnings reliability | Stored EPS and revenue consensus estimates and actuals; latest up to 12, minimum 4 | Percentage of reports beating the corresponding analyst estimate | Compares absolute EPS values, including near-zero estimates; does not treat analyst consensus as management guidance. |
+| Stewardship | Latest local balance sheet and cash flow | Negative equity scores 0; cash/debt is linearly bounded; runway maps 0 months to 0 and 24+ months to 100 | Runway requires cash and negative operating cash flow. |
+
+Insider alignment, compensation benchmarking, and leadership tenure are explicitly
+unavailable until reliable local datasets and historical snapshots are implemented.
+They are not assigned invented scores. Optional FMP documentation describes
+executive-compensation and insider-trading products, but this implementation does
+not call those endpoints: DuoAsset cannot infer entitlement from public docs, and
+the active account's subscription has not been verified. Existing locally persisted
+statements and earnings events are the only inputs used for management scoring.
+
+### Configuration, refresh and reset
+
+The **Management Quality Scoring** section on `/admin/configuration` controls
+processing, the rolling refresh interval (default `30` days), minimum data coverage,
+and the component weights. Weights take effect on the next eligible refresh. Turning
+processing off suspends refreshes but preserves and continues to expose existing
+snapshots. The score is refreshed only when the interval from the latest completed
+evaluation has elapsed, a stock has no evaluation, or an administrative reset is
+pending. Insufficient-coverage evaluations are successful evaluations and are
+throttled normally; temporary processing failures preserve the previous snapshot and
+use bounded retry delays of 15 minutes, 1 hour, then 6 hours. A previous score is
+marked stale after a failed attempt.
+
+**Reset Management Score Throttling** increments a persistent generation and records
+the administrator and time. It does not erase snapshots, update unrelated setup
+throttles, or dispatch jobs. Each stock acknowledges the generation only after a
+successful evaluation; an interrupted run therefore leaves unprocessed stocks due
+for the next setup scoring run. Every reset is retained in `management_score_reset_audits`;
+the admin panel displays the most recent reset. Use the confirmation carefully: it can increase FMP
+usage from the existing setup-data workflow, although the management scorer itself
+does not issue FMP requests.
+
+The stock detail page shows the current score or insufficient-coverage state, coverage,
+calculation date, next eligible refresh, component scores, and recent snapshot history.
+An active structured governance event is shown separately with severity, evidence,
+source, and detection date. Governance detection is run on every setup scoring job and
+is independent of the management-score throttle; it never deducts points from setup
+scores.
+
+### Governance rules and data limitations
+
+The first local-data detector currently supports negative shareholders' equity
+(`warning`), annual weighted-average share growth above 25% (`warning`) or 50%
+(`high_risk`), estimated cash runway below 12 months (`warning`) or 6 months
+(`high_risk`), and at least 3 EPS misses in up to 8 available estimate observations
+(`execution_warning`). Events are deduplicated while active, retain supporting evidence,
+and are marked resolved when sufficiently complete newer observations no longer meet
+the corresponding rule. The detector does not guess about executive departures,
+restatements, auditor changes, SEC 8-K items, internal-control weaknesses, listing
+notices, shelf registrations, or going-concern language because the repository does
+not currently persist the required reliable filing metadata. It does not use keyword
+matches or unstructured filing interpretation. Share-count thresholds rely on the
+stored weighted-average share series; FMP split adjustment is not guaranteed by this
+code, so split-related detections need manual review.
+
+### Commands and troubleshooting
+
+```bash
+# Process due scores for the known stock universe (respects the throttle)
+php artisan stocks:score-management
+
+# Inspect / process one symbol without bypassing the throttle
+php artisan stocks:score-management --symbol=ARBE
+
+# Independently scan local financial/earnings data for governance risks
+php artisan stocks:scan-governance-risks
+php artisan stocks:scan-governance-risks --symbol=ARBE
+```
+
+If the score is unavailable, inspect `management_score_snapshots.excluded_metrics`
+and `coverage_pct`; confirm local statement coverage in `company_financials` and
+consensus history in `earnings_events`. An empty local dataset is not treated as a
+zero or perfect score. If a score appears stale, check `management_score_states` for
+`last_error` and `retry_after`, then allow the bounded retry or correct the underlying
+data issue. If governance flags are absent, verify that the relevant local statement
+fields exist; optional or unsupported FMP endpoints are not repeatedly queried.

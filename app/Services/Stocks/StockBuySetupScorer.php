@@ -131,6 +131,27 @@ class StockBuySetupScorer
                 'value' => $this->fcfMarginExpansionValue($r),
             ],
             'book_value' => $this->bookValueBreakdownEntry($r, $type, $weights['book_value'] ?? 0),
+            'management_quality' => $this->managementQualityBreakdownEntry($r, $weights['management_quality'] ?? 0),
+        ];
+    }
+
+    private function managementQualityBreakdownEntry(StockBuySetupResult|StockBuySetupAlert $row, int $weight): array
+    {
+        $score = $this->nullableFloat($row->managementQualityScore ?? $row->management_quality_score ?? null);
+        $coverage = $this->nullableFloat($row->managementQualityCoveragePct ?? $row->management_quality_coverage_pct ?? null);
+        $available = $score !== null && $score >= 0 && $score <= 100;
+
+        return [
+            'label' => 'Management Quality Score',
+            'points' => $available && $weight > 0 ? (int) round(($score / 100) * $weight) : 0,
+            'max' => $available ? max(0, $weight) : 0,
+            'configured_max' => max(0, $weight),
+            'available' => $available,
+            'score' => $available ? (int) round($score) : null,
+            'coverage_pct' => $coverage,
+            'value' => $available
+                ? sprintf('%d / 100 · %s%% coverage', (int) round($score), $coverage !== null ? number_format($coverage, 1) : '—')
+                : 'Unavailable — insufficient valid data coverage',
         ];
     }
 

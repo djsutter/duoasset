@@ -9,7 +9,9 @@ use App\Models\Watchlist;
 use App\Services\Dashboard\DashboardCacheService;
 use App\Services\MarketData\MarketDataProvider;
 use App\Services\Stocks\BuySetupConfigService;
+use App\Services\Stocks\CorporateGovernanceRiskDetector;
 use App\Services\Stocks\IgnitionExtensionCalculator;
+use App\Services\Stocks\ManagementScoreService;
 use App\Services\Stocks\StockBuySetupLiquidityPenalty;
 use App\Services\Stocks\StockBuySetupScanner;
 use App\Services\Stocks\StockBuySetupScorer;
@@ -63,8 +65,12 @@ class EvaluateStockBuySetup implements ShouldQueue
         StockFundamentalsAnalyzer $fundamentals,
         StockProvisioner $stocks,
         ?IgnitionExtensionCalculator $ignitionExtensionCalculator = null,
+        ?ManagementScoreService $managementScores = null,
+        ?CorporateGovernanceRiskDetector $governanceRisks = null,
     ): array {
         $ignitionExtensionCalculator = $ignitionExtensionCalculator ?? app(IgnitionExtensionCalculator::class);
+        $managementScores ??= app(ManagementScoreService::class);
+        $governanceRisks ??= app(CorporateGovernanceRiskDetector::class);
         $startedAt = microtime(true);
         $debug = [
             'symbol' => strtoupper(trim($this->symbol)),
@@ -198,6 +204,15 @@ class EvaluateStockBuySetup implements ShouldQueue
             );
             $debug['fundamentals_loaded'] = ! empty($fundamentalMetrics);
 
+            // Management scoring is stock-scoped and reuses local statement / earnings
+            // observations. It runs once before setup matching, never per setup type.
+            $managementResult = $managementScores->getOrRefresh($symbol);
+            $managementSnapshot = $managementResult['snapshot'];
+
+            // Governance monitoring is deliberately independent of the slower
+            // management score throttle so newly observed risks are not delayed.
+            $governanceRisks->scanSymbol($symbol);
+
             $results = $scanner->evaluateAll($bars, $benchmarkBars, array_merge([
                 'symbol' => $symbol,
                 'company_name' => $companyName,
@@ -265,6 +280,25 @@ class EvaluateStockBuySetup implements ShouldQueue
                 : null;
 
             foreach ($results as $result) {
+                $result->managementQualityScore = $managementSnapshot?->score;
+                $result->managementQualityCoveragePct = $managementSnapshot?->coverage_pct !== null
+                    ? (float) $managementSnapshot->coverage_pct
+                    : null;
+
+                $minimumManagementScore = $configService->getMinimumManagementScore($result->setupType);
+                if ($minimumManagementScore > 0 && ($result->managementQualityScore === null || $result->managementQualityScore < $minimumManagementScore)) {
+                    $debug['matches'][] = [
+                        'setup_type' => $result->setupType,
+                        'status' => 'rejected',
+                        'reason' => $result->managementQualityScore === null
+                            ? 'management quality score unavailable or below required data coverage'
+                            : 'management quality score below configured minimum',
+                        'management_quality_score' => $result->managementQualityScore,
+                        'minimum_management_score' => $minimumManagementScore,
+                    ];
+                    continue;
+                }
+
                 $breakdown = $scorer->breakdown(
                     $result,
                     $result->setupType,
@@ -407,6 +441,8 @@ class EvaluateStockBuySetup implements ShouldQueue
                     'fcf_margin_expansion_bps' => $result->fcfMarginExpansionBps,
                     'current_ttm_fcf_margin' => $result->currentTtmFcfMargin,
                     'prior_ttm_fcf_margin' => $result->priorTtmFcfMargin,
+                    'management_quality_score' => $result->managementQualityScore,
+                    'management_quality_coverage_pct' => $result->managementQualityCoveragePct,
                     'heartbeat_score' => $result->heartbeatScore,
                     'reason_summary' => $result->reasonSummary,
                 ];

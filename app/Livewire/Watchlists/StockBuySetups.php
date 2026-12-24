@@ -282,6 +282,12 @@ class StockBuySetups extends Component
             return;
         }
 
+        if (! $this->managementQualitySettingsAreValid()) {
+            $this->configFlash = 'Management Quality Score weight and minimum score must be between 0 and 100.';
+
+            return;
+        }
+
         $configService = app(BuySetupConfigService::class);
 
         if (isset($this->configState['exchanges_text'])) {
@@ -536,6 +542,22 @@ class StockBuySetups extends Component
                 if (! is_finite($amazing) || ! is_finite($exceptional) || $amazing <= 0.0 || $amazing >= $exceptional) {
                     return false;
                 }
+            }
+        }
+
+        return true;
+    }
+
+    private function managementQualitySettingsAreValid(): bool
+    {
+        foreach ((array) ($this->configState['setup_types'] ?? []) as $type) {
+            $weight = $type['score_weights']['management_quality']['weight'] ?? 20;
+            $minimum = $type['minimum_management_score'] ?? 0;
+            if (! is_numeric($weight) || (int) $weight < 0 || (int) $weight > 100) {
+                return false;
+            }
+            if (filter_var($minimum, FILTER_VALIDATE_INT) === false || (int) $minimum < 0 || (int) $minimum > 100) {
+                return false;
             }
         }
 

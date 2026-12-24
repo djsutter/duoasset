@@ -209,6 +209,102 @@
         @endif
     </div>
 
+    @if ($assetType === 'stock')
+        <section class="da-card space-y-5" data-testid="management-quality-panel">
+            <div class="flex flex-col gap-1 border-b border-zinc-200 pb-3 dark:border-zinc-800 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                    <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Management Quality Score') }}</h2>
+                    <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('A deterministic score based on locally available financial statements and earnings observations.') }}</p>
+                </div>
+                @if ($managementStale && $managementSnapshot?->score !== null)
+                    <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{{ __('Previous score — refresh failed; stale') }}</span>
+                @elseif ($managementStale)
+                    <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{{ __('Management score refresh failed; no current score') }}</span>
+                @endif
+            </div>
+
+            @if ($managementSnapshot)
+                <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Score') }}</div>
+                        <div class="mt-1 text-2xl font-bold text-zinc-900 dark:text-white" data-testid="management-score-value">
+                            {{ $managementSnapshot->score !== null ? $managementSnapshot->score.' / 100' : __('Unavailable') }}
+                        </div>
+                        @if ($managementSnapshot->status === 'insufficient_coverage')
+                            <p class="text-xs text-amber-700 dark:text-amber-300">{{ __('Insufficient data coverage; this is not a zero score.') }}</p>
+                        @endif
+                    </div>
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Data coverage') }}</div>
+                        <div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format((float) $managementSnapshot->coverage_pct, 1) }}%</div>
+                    </div>
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Last calculation') }}</div>
+                        <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">{{ $managementSnapshot->calculated_at?->format('Y-m-d H:i') ?? '—' }}</div>
+                    </div>
+                    <div>
+                        <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Next eligible refresh') }}</div>
+                        <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">{{ $managementNextEligibleAt?->format('Y-m-d H:i') ?? __('Next scoring run') }}</div>
+                    </div>
+                </div>
+
+                @if (is_array($managementSnapshot->components) && $managementSnapshot->components !== [])
+                    <div>
+                        <h3 class="mb-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ __('Component breakdown') }}</h3>
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                            @foreach ($managementSnapshot->components as $component)
+                                <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+                                    <div class="text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ __($component['label'] ?? '') }}</div>
+                                    <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">
+                                        {{ isset($component['score']) ? number_format((float) $component['score'], 1).' / 100' : __('Unavailable') }}
+                                    </div>
+                                    <div class="text-[11px] text-zinc-500">{{ __('Coverage') }}: {{ number_format((float) ($component['coverage_pct'] ?? 0), 1) }}%</div>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
+                @if ($managementHistory->count() > 1)
+                    <div>
+                        <h3 class="mb-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ __('Score history') }}</h3>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach ($managementHistory as $historyItem)
+                                <span class="rounded-md bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                                    {{ $historyItem->calculated_at?->format('Y-m-d') }}:
+                                    {{ $historyItem->score !== null ? $historyItem->score : __('Unavailable') }}
+                                    ({{ number_format((float) $historyItem->coverage_pct, 0) }}%)
+                                </span>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+            @else
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('No management score has been evaluated yet. A setup scoring run or the management scoring command can create the first snapshot.') }}</p>
+            @endif
+        </section>
+
+        <section class="da-card space-y-3" data-testid="governance-risk-panel">
+            <div class="flex items-center justify-between gap-3">
+                <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Corporate Governance Risks') }}</h2>
+                <span class="text-xs text-zinc-500">{{ __('Maintained separately from setup scores') }}</span>
+            </div>
+            @forelse ($governanceRiskEvents as $riskEvent)
+                <article class="rounded-lg border p-3 {{ in_array($riskEvent->severity, ['high_risk'], true) ? 'border-rose-300 bg-rose-50 dark:border-rose-900/60 dark:bg-rose-950/30' : 'border-amber-300 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' }}">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="rounded-full px-2 py-0.5 text-xs font-semibold uppercase {{ $riskEvent->severity === 'high_risk' ? 'bg-rose-200 text-rose-900 dark:bg-rose-900 dark:text-rose-200' : 'bg-amber-200 text-amber-900 dark:bg-amber-900 dark:text-amber-200' }}">{{ str_replace('_', ' ', $riskEvent->severity) }}</span>
+                        <span class="font-semibold text-sm text-zinc-900 dark:text-white">{{ str_replace('_', ' ', $riskEvent->event_type) }}</span>
+                        <span class="text-xs text-zinc-500">{{ __('Detected') }} {{ $riskEvent->detected_date?->format('Y-m-d') }}</span>
+                    </div>
+                    <p class="mt-1 text-xs text-zinc-700 dark:text-zinc-300">{{ __('Source') }}: {{ $riskEvent->source }}</p>
+                    <pre class="mt-2 overflow-x-auto whitespace-pre-wrap text-[11px] text-zinc-600 dark:text-zinc-400">{{ json_encode($riskEvent->evidence, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) }}</pre>
+                </article>
+            @empty
+                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('No active structured governance risk flags.') }}</p>
+            @endforelse
+        </section>
+    @endif
+
     {{-- Main Chart & Interactive News Timeline Section --}}
     <div wire:ignore class="space-y-6"
          x-data="{

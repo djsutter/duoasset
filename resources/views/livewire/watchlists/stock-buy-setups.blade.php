@@ -830,6 +830,7 @@
                                                         'operating_margin_expansion' => 'Operating margin expansion',
                                                         'fcf_margin_expansion' => 'FCF margin expansion',
                                                         'book_value' => 'Book Value',
+                                                        'management_quality' => 'Management Quality Score',
                                                     ];
                                                 @endphp
 
@@ -849,6 +850,8 @@
                                                                     <span>{{ __($cLabel) }}</span>
                                                                     <span class="text-xs text-zinc-400" x-text="bookValueExpanded ? '▾' : '▸'"></span>
                                                                 </button>
+                                                            @elseif ($cKey === 'management_quality')
+                                                                <span title="{{ __('Refreshed periodically from local financial and earnings data, then reused across setup scoring runs.') }}">{{ __($cLabel) }} <span class="text-zinc-400" aria-hidden="true">ⓘ</span></span>
                                                             @else
                                                                 {{ __($cLabel) }}
                                                             @endif
@@ -896,6 +899,18 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                </div>
+
+                                <div class="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+                                    <label class="da-label" for="minimum-management-score">{{ __('Minimum Management Quality Score') }}</label>
+                                    <input id="minimum-management-score"
+                                           type="number"
+                                           min="0"
+                                           max="100"
+                                           step="1"
+                                           wire:model="configState.setup_types.{{ $selectedConfigSetupType }}.minimum_management_score"
+                                           class="da-input max-w-xs">
+                                    <p class="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{{ __('Use 0 for no minimum. An unavailable or insufficient-coverage score never satisfies a positive threshold. This score is refreshed periodically and reused between setup scoring runs.') }}</p>
                                 </div>
 
                                 {{-- Operating Margin Expansion Thresholds --}}

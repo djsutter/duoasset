@@ -8,11 +8,15 @@ use App\Enums\Exchange;
 use App\Enums\MoatLevel;
 use App\Models\Stock;
 use App\Models\StockBuySetupAlert;
+use App\Models\CorporateGovernanceRiskEvent;
+use App\Models\ManagementScoreSnapshot;
+use App\Models\ManagementScoreState;
 use App\Models\Watchlist;
 use App\Models\WatchlistItem;
 use App\Services\MarketData\MarketDataProvider;
 use App\Services\Stocks\InstrumentClassifier;
 use App\Services\Stocks\InstrumentNewsService;
+use App\Services\Stocks\ManagementScoreService;
 use App\Services\Stocks\StockBuySetupScorer;
 use App\Services\Stocks\StockChartService;
 use App\Services\Stocks\StockProvisioner;
@@ -650,6 +654,42 @@ class Show extends Component
             ? Stock::query()->where('symbol', strtoupper(trim($this->symbol)))->first()
             : null;
 
+        $managementSnapshot = null;
+        $managementHistory = collect();
+        $governanceRiskEvents = collect();
+        $managementStale = false;
+        $managementNextEligibleAt = null;
+        if (
+            $this->assetType === InstrumentClassifier::TYPE_STOCK
+            && \Illuminate\Support\Facades\Schema::hasTable('management_score_snapshots')
+        ) {
+            $managementSnapshot = ManagementScoreSnapshot::query()
+                ->where('symbol', strtoupper(trim($this->symbol)))
+                ->orderByDesc('calculated_at')
+                ->orderByDesc('id')
+                ->first();
+            $managementHistory = ManagementScoreSnapshot::query()
+                ->where('symbol', strtoupper(trim($this->symbol)))
+                ->orderByDesc('calculated_at')
+                ->limit(8)
+                ->get();
+            $managementState = \Illuminate\Support\Facades\Schema::hasTable('management_score_states')
+                ? ManagementScoreState::query()->where('symbol', strtoupper(trim($this->symbol)))->first()
+                : null;
+            $managementStale = $managementState?->last_error !== null;
+            $managementNextEligibleAt = app(ManagementScoreService::class)->nextEligibleAt($this->symbol);
+        }
+        if (
+            $this->assetType === InstrumentClassifier::TYPE_STOCK
+            && \Illuminate\Support\Facades\Schema::hasTable('corporate_governance_risk_events')
+        ) {
+            $governanceRiskEvents = CorporateGovernanceRiskEvent::query()
+                ->where('symbol', strtoupper(trim($this->symbol)))
+                ->where('is_resolved', false)
+                ->orderByDesc('detected_date')
+                ->get();
+        }
+
         return view('livewire.stocks.show', [
             'watchlists' => $this->assetType === InstrumentClassifier::TYPE_STOCK
                 ? $this->editableWatchlists()
@@ -660,6 +700,11 @@ class Show extends Component
                     ->where('stock_id', $stock->id)
                     ->exists()
                 : false,
+            'managementSnapshot' => $managementSnapshot,
+            'managementHistory' => $managementHistory,
+            'managementStale' => $managementStale,
+            'managementNextEligibleAt' => $managementNextEligibleAt,
+            'governanceRiskEvents' => $governanceRiskEvents,
         ]);
     }
 }

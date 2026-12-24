@@ -551,6 +551,7 @@ class BuySetupConfigService
     {
         $type = $this->getSetupType($setupType);
         $defaultWeights = self::DEFAULT_CONFIG['setup_types']['heartbeat_consolidation_spike']['score_weights'];
+        $defaultWeights['management_quality'] = ['weight' => 20, 'enabled' => false];
 
         if (! isset($type['score_weights']) || ! is_array($type['score_weights'])) {
             return $defaultWeights;
@@ -645,6 +646,14 @@ class BuySetupConfigService
             'exceptional_book_value' => $exceptional,
             'amazing_book_value' => $amazing,
         ];
+    }
+
+    public function getMinimumManagementScore(?string $setupType = null): int
+    {
+        $type = $this->getSetupType($setupType);
+        $minimum = $type['minimum_management_score'] ?? 0;
+
+        return is_numeric($minimum) ? max(0, min(100, (int) $minimum)) : 0;
     }
 
     /**
@@ -907,7 +916,10 @@ class BuySetupConfigService
             'sleepy_volume_small_cap_penalty_pct' => $defaultType['sleepy_volume_small_cap_penalty_pct'],
             'sleepy_volume_micro_cap_penalty_pct' => $defaultType['sleepy_volume_micro_cap_penalty_pct'],
             'prior_year_revenue_penalties' => $defaultType['prior_year_revenue_penalties'],
-            'score_weights' => $defaultType['score_weights'],
+            'score_weights' => $defaultType['score_weights'] + [
+                'management_quality' => ['weight' => 20, 'enabled' => false],
+            ],
+            'minimum_management_score' => 0,
             'BOOK_VALUE_WEIGHT' => $defaultType['BOOK_VALUE_WEIGHT'],
             'EXCEPTIONAL_BOOK_VALUE' => $defaultType['EXCEPTIONAL_BOOK_VALUE'],
             'AMAZING_BOOK_VALUE' => $defaultType['AMAZING_BOOK_VALUE'],
@@ -988,6 +1000,14 @@ class BuySetupConfigService
             }
         }
 
+        foreach ($config['setup_types'] as &$setupType) {
+            $setupType['score_weights']['management_quality'] ??= ['weight' => 20, 'enabled' => false];
+            $setupType['minimum_management_score'] = is_numeric($setupType['minimum_management_score'] ?? null)
+                ? max(0, min(100, (int) $setupType['minimum_management_score']))
+                : 0;
+        }
+        unset($setupType);
+
         return $config;
     }
 
@@ -1025,6 +1045,11 @@ class BuySetupConfigService
         $weights['book_value'] = [
             'weight' => $bookValueConfig['BOOK_VALUE_WEIGHT'],
             'enabled' => $bookValueConfig['enabled'],
+        ];
+        $managementWeight = $savedWeights['management_quality'] ?? ['weight' => 20, 'enabled' => false];
+        $weights['management_quality'] = [
+            'weight' => max(0, min(100, (int) (is_array($managementWeight) ? ($managementWeight['weight'] ?? 20) : $managementWeight))),
+            'enabled' => is_array($managementWeight) ? (bool) ($managementWeight['enabled'] ?? false) : true,
         ];
 
         $penalties = [];
@@ -1068,6 +1093,9 @@ class BuySetupConfigService
             'sleepy_volume_micro_cap_penalty_pct' => (float) ($saved['sleepy_volume_micro_cap_penalty_pct'] ?? $default['sleepy_volume_micro_cap_penalty_pct']),
             'prior_year_revenue_penalties' => $penalties,
             'score_weights' => $weights,
+            'minimum_management_score' => is_numeric($saved['minimum_management_score'] ?? null)
+                ? max(0, min(100, (int) $saved['minimum_management_score']))
+                : 0,
             'BOOK_VALUE_WEIGHT' => $bookValueConfig['BOOK_VALUE_WEIGHT'],
             'EXCEPTIONAL_BOOK_VALUE' => $bookValueConfig['EXCEPTIONAL_BOOK_VALUE'],
             'AMAZING_BOOK_VALUE' => $bookValueConfig['AMAZING_BOOK_VALUE'],

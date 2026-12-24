@@ -40,6 +40,10 @@ final class StockBuySetupResult
 
     public string $reasonSummary = '';
 
+    public ?int $managementQualityScore = null;
+
+    public ?float $managementQualityCoveragePct = null;
+
     public function __construct(
         public readonly string $symbol,
         public readonly string $setupType,
