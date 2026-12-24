@@ -144,6 +144,16 @@
                                 @endif
                             </div>
                             <div class="text-xs text-zinc-500">{{ $user->email }}</div>
+                            <div class="text-xs {{ $user->hasVerifiedEmail() ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400' }}"
+                                 data-testid="account-activation-status-{{ $user->id }}">
+                                @if ($user->isAnonymousUser())
+                                    {{ __('Activation unavailable') }}
+                                @elseif ($user->hasVerifiedEmail())
+                                    {{ __('Activated') }}
+                                @else
+                                    {{ __('Not activated') }}
+                                @endif
+                            </div>
                         </td>
                         <td>
                             @php
@@ -203,6 +213,16 @@
                                         </button>
                                     @endif
                                 @else
+                                @if (! $user->hasVerifiedEmail() && ! $user->isAnonymousUser())
+                                    <button type="button"
+                                            wire:click="activateAccount({{ $user->id }})"
+                                            wire:confirm="{{ __('Activate :name (:email)? Activating verifies the email address.', ['name' => $user->name, 'email' => $user->email]) }}"
+                                            class="px-2 py-1 text-xs font-medium rounded text-emerald-600 hover:text-emerald-800 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50 transition"
+                                            data-testid="btn-activate-account-{{ $user->id }}">
+                                        {{ __('Activate') }}
+                                    </button>
+                                @endif
+
                                 {{-- Assign Role Button --}}
                                 <button type="button"
                                         wire:click="openRoleModal({{ $user->id }})"

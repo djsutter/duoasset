@@ -86,10 +86,6 @@ new class extends Component {
             'email' => $validated['email'],
         ]);
 
-        if ($user->isDirty('email')) {
-            $user->email_verified_at = null;
-        }
-
         $user->save();
 
         foreach ($availableTypes as $type) {

@@ -4,9 +4,11 @@ namespace App\Livewire\Admin;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use Illuminate\Auth\Events\Verified;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 use Livewire\Component;
 use Livewire\WithPagination;
@@ -273,6 +275,52 @@ class ManageAccounts extends Component
 
         $user->removeRole();
         session()->flash('message', "Role removed for '{$user->name}' (reset to Guest).");
+    }
+
+    public function activateAccount(int $userId): void
+    {
+        $this->resetErrorBag('account');
+        $user = User::query()->find($userId);
+
+        if (! $user) {
+            $message = 'This account is no longer available for activation.';
+            $this->addError('account', $message);
+            session()->flash('error', $message);
+
+            return;
+        }
+
+        if ($user->isAnonymousUser()) {
+            $message = 'The system Anonymous User account cannot be activated.';
+            $this->addError('account', $message);
+            session()->flash('error', $message);
+
+            return;
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            session()->flash('message', "Account '{$user->name}' is already active and verified.");
+
+            return;
+        }
+
+        if (! $user->activateAccount()) {
+            $message = "Account '{$user->name}' could not be activated.";
+            $this->addError('account', $message);
+            session()->flash('error', $message);
+
+            return;
+        }
+
+        event(new Verified($user));
+
+        Log::info('auth.account_activated_admin', [
+            'admin_id' => Auth::id(),
+            'user_id' => $user->id,
+            'email' => $user->email,
+        ]);
+
+        session()->flash('message', "Account '{$user->name}' was activated and its email verified.");
     }
 
     public function deleteAccount(int $userId): void

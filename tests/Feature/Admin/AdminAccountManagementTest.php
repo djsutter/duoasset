@@ -6,7 +6,13 @@ use App\Livewire\Admin\ManageAccounts;
 use App\Models\Currency;
 use App\Models\User;
 use App\Models\Watchlist;
+use App\Notifications\TwoFactorAuthenticationCode;
+use Illuminate\Auth\Events\Verified;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Notification;
 use Livewire\Livewire;
+use Livewire\Volt\Volt;
 
 beforeEach(function () {
     // Seed CAD currency which layout/widgets depend on
@@ -96,6 +102,115 @@ test('manage accounts lists accounts and filters by role and search query', func
         ->set('search', 'Alice')
         ->assertSee('Alice Equity')
         ->assertDontSee('Bob Crypto');
+});
+
+test('admin can activate a locked out account and the user can start two-factor login', function () {
+    Event::fake([Verified::class]);
+    Notification::fake();
+    Log::spy();
+
+    $admin = User::factory()->administrator()->create();
+    $target = User::factory()->unverified()->crypto()->create([
+        'name' => 'Duncan Example',
+        'email' => 'duncan@example.com',
+        'email_eps_surprise_digest' => false,
+    ]);
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->assertSee('Not activated')
+        ->assertSeeHtml('data-testid="btn-activate-account-'.$target->id.'"')
+        ->assertSee('Activating verifies the email address')
+        ->call('activateAccount', $target->id)
+        ->assertHasNoErrors();
+
+    $target->refresh();
+    expect($target->hasVerifiedEmail())->toBeTrue()
+        ->and($target->activation_token)->toBeNull()
+        ->and($target->role)->toBe(UserRole::CRYPTO)
+        ->and($target->email_eps_surprise_digest)->toBeFalse();
+
+    $this->assertAuthenticatedAs($admin);
+    Event::assertDispatched(Verified::class, fn (Verified $event) => $event->user->is($target));
+    Log::shouldHaveReceived('info')->once()->with('auth.account_activated_admin', [
+        'admin_id' => $admin->id,
+        'user_id' => $target->id,
+        'email' => $target->email,
+    ]);
+
+    $this->post('/logout');
+    $this->assertGuest();
+
+    $loginResponse = Volt::test('auth.login')
+        ->set('email', $target->email)
+        ->set('password', 'password')
+        ->call('login');
+
+    $loginResponse
+        ->assertHasNoErrors()
+        ->assertRedirect(route('two-factor.challenge', absolute: false));
+
+    $this->assertGuest();
+    $this->assertEquals($target->id, session('login.id'));
+    Notification::assertSentTo($target, TwoFactorAuthenticationCode::class);
+});
+
+test('admin activation clears an existing token and does not change an already verified account', function () {
+    Event::fake([Verified::class]);
+
+    $admin = User::factory()->administrator()->create();
+    $target = User::factory()->unverified()->create();
+    $target->forceFill(['activation_token' => hash('sha256', 'existing-token')])->save();
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->call('activateAccount', $target->id)
+        ->call('activateAccount', $target->id)
+        ->assertHasNoErrors();
+
+    expect($target->fresh()->activation_token)->toBeNull();
+    Event::assertDispatched(Verified::class, 1);
+
+    Event::fake([Verified::class]);
+    $verifiedAt = now()->subYears(2)->startOfSecond();
+    $alreadyActive = User::factory()->create(['email_verified_at' => $verifiedAt]);
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->assertDontSeeHtml('data-testid="btn-activate-account-'.$alreadyActive->id.'"')
+        ->call('activateAccount', $alreadyActive->id)
+        ->assertHasNoErrors();
+
+    expect($alreadyActive->fresh()->email_verified_at->timestamp)->toBe($verifiedAt->timestamp);
+    Event::assertNotDispatched(Verified::class);
+});
+
+test('admin cannot activate anonymous or soft-deleted accounts', function () {
+    $admin = User::factory()->administrator()->create();
+    $anonymous = User::ensureAnonymousUser();
+    $deleted = User::factory()->unverified()->create();
+    $deleted->delete();
+
+    Livewire::actingAs($admin)
+        ->test(ManageAccounts::class)
+        ->call('activateAccount', $anonymous->id)
+        ->assertHasErrors(['account'])
+        ->call('activateAccount', $deleted->id)
+        ->assertHasErrors(['account']);
+
+    expect(User::find($anonymous->id)->hasVerifiedEmail())->toBeFalse()
+        ->and(User::withTrashed()->findOrFail($deleted->id)->hasVerifiedEmail())->toBeFalse();
+});
+
+test('non-administrators cannot activate accounts', function () {
+    $user = User::factory()->guest()->create();
+    $target = User::factory()->unverified()->create();
+
+    Livewire::actingAs($user)
+        ->test(ManageAccounts::class)
+        ->assertForbidden();
+
+    expect($target->fresh()->hasVerifiedEmail())->toBeFalse();
 });
 
 test('admin can create account with assigned role and initial credit', function () {
@@ -425,6 +540,7 @@ test('admin configuration renders stats and allows switching to accounts tab', f
     $admin = User::factory()->administrator()->create();
     User::factory()->guest()->count(3)->create();
     User::factory()->equities()->count(2)->create();
+    $unverified = User::factory()->unverified()->create();
 
     Livewire::actingAs($admin)
         ->test(Configuration::class)
@@ -435,7 +551,8 @@ test('admin configuration renders stats and allows switching to accounts tab', f
         // Switch tab to accounts
         ->call('setTab', 'accounts')
         ->assertSet('tab', 'accounts')
-        ->assertSeeHtml('data-testid="embedded-manage-accounts"');
+        ->assertSeeHtml('data-testid="embedded-manage-accounts"')
+        ->assertSeeHtml('data-testid="btn-activate-account-'.$unverified->id.'"');
 });
 
 /*
