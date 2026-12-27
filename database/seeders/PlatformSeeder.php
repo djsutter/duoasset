@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Platform;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Arr;
 
 class PlatformSeeder extends Seeder
 {
@@ -20,51 +21,52 @@ class PlatformSeeder extends Seeder
             $json = json_decode(file_get_contents($path), true);
 
             foreach ($json['exchanges'] as $appData) {
-                $platform = Platform::factory()->create([
-                    'name' => $appData['name'],
-                    'type' => 'exchange',
-                    'can_trade' => 1,
-                ]);
-
-                foreach ($appData['wallets'] ?? [] as $walletData) {
-                    $wallet = $platform->wallets()->create([
-                        'name' => $walletData['name'],
-                        'currency' => $walletData['currency'],
-                    ]);
-
-                    foreach ($walletData['addresses'] ?? [] as $addr) {
-                        $wallet->addresses()->create($addr);
-                    }
-                }
+                $this->seedPlatform($appData, 'exchange', true);
             }
             foreach ($json['softwareWallets'] as $appData) {
-                $platform = Platform::factory()->create([
-                    'name' => $appData['name'],
-                    'type' => 'software',
-                    'can_trade' => in_array($appData['name'], ['Atomic Wallet', 'Exodus']) ? 1 : 0,
-                ]);
-
-                foreach ($appData['wallets'] ?? [] as $walletData) {
-                    $wallet = $platform->wallets()->create([
-                        'name' => $walletData['name'],
-                        'currency' => $walletData['currency'],
-                    ]);
-
-                    foreach ($walletData['addresses'] ?? [] as $addr) {
-                        $wallet->addresses()->create($addr);
-                    }
-                }
+                $this->seedPlatform(
+                    $appData,
+                    'software',
+                    in_array($appData['name'], ['Atomic Wallet', 'Exodus']),
+                );
             }
         } else {
-            $platform = Platform::factory()->create([
+            $platform = Platform::query()->firstOrCreate([
                 'name' => 'Shakepay',
                 'type' => 'exchange',
             ]);
             foreach (['CAD', 'BTC', 'ETH'] as $currency) {
-                $wallet = $platform->wallets()->create([
+                $platform->wallets()->firstOrCreate([
                     'name' => $currency,
                     'currency' => $currency,
                 ]);
+            }
+        }
+    }
+
+    private function seedPlatform(array $appData, string $type, bool $canTrade): void
+    {
+        $platform = Platform::query()->firstOrCreate(
+            [
+                'name' => $appData['name'],
+                'type' => $type,
+            ],
+            [
+                'can_trade' => $canTrade,
+            ],
+        );
+
+        foreach ($appData['wallets'] ?? [] as $walletData) {
+            $wallet = $platform->wallets()->firstOrCreate([
+                'name' => $walletData['name'],
+                'currency' => $walletData['currency'],
+            ]);
+
+            foreach ($walletData['addresses'] ?? [] as $address) {
+                $wallet->addresses()->firstOrCreate(
+                    ['address' => $address['address']],
+                    Arr::except($address, ['address', 'wallet_id']),
+                );
             }
         }
     }

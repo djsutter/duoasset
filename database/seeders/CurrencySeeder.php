@@ -267,6 +267,6 @@ class CurrencySeeder extends Seeder
             ],
         ];
 
-        DB::table('currencies')->insert($currencies);
+        DB::table('currencies')->insertOrIgnore($currencies);
     }
 }

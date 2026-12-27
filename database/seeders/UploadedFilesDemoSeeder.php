@@ -140,6 +140,15 @@ class UploadedFilesDemoSeeder extends Seeder
                 'status' => 'pending',
             ],
         ];
-        DB::table('uploaded_files')->insert($files);
+        foreach ($files as $file) {
+            $exists = DB::table('uploaded_files')
+                ->where('directory', $file['directory'])
+                ->where('filename', $file['filename'])
+                ->exists();
+
+            if (! $exists) {
+                DB::table('uploaded_files')->insert($file);
+            }
+        }
     }
 }
