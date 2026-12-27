@@ -98,3 +98,21 @@ test('database seeder can be rerun with partial existing data in either mode', f
     'standard mode' => [false, 'exports/bitcoin', 'BitcoinCore TradeOgre.csv'],
     'demo mode' => [true, 'demo-exports/tradeogre', 'export_trades.csv'],
 ]);
+
+test('normal and demo uploads with the same filename remain scoped by directory', function () {
+    config(['app.demo_mode' => true]);
+    $this->artisan('db:seed')->assertExitCode(0);
+
+    DB::table('uploaded_files')
+        ->where('directory', 'demo-exports/monero')
+        ->where('filename', 'monero-txs.csv')
+        ->update(['status' => 'imported']);
+
+    config(['app.demo_mode' => false]);
+    $this->artisan('db:seed')->assertExitCode(0);
+    $this->artisan('db:seed')->assertExitCode(0);
+
+    expect(DB::table('uploaded_files')->where('filename', 'monero-txs.csv')->count())->toBe(2)
+        ->and(DB::table('uploaded_files')->where('directory', 'demo-exports/monero')->where('filename', 'monero-txs.csv')->value('status'))->toBe('imported')
+        ->and(DB::table('uploaded_files')->where('directory', 'exports/monero')->where('filename', 'monero-txs.csv')->count())->toBe(1);
+});
