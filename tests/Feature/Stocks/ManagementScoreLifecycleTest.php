@@ -7,8 +7,8 @@ use App\Models\ManagementScoreSnapshot;
 use App\Models\ManagementScoreState;
 use App\Models\User;
 use App\Services\Stocks\CorporateGovernanceRiskDetector;
-use App\Services\Stocks\ManagementScoreConfiguration;
 use App\Services\Stocks\ManagementQualityScorer;
+use App\Services\Stocks\ManagementScoreConfiguration;
 use App\Services\Stocks\ManagementScoreService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 

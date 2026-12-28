@@ -19,7 +19,7 @@ use Throwable;
  * Asynchronously ingests missing or stale historical daily bars for a stock symbol,
  * coordinating work to prevent duplicate upstream requests across concurrent users.
  */
-class IngestHistoricalBarsJob implements ShouldQueue, ShouldBeUnique
+class IngestHistoricalBarsJob implements ShouldBeUnique, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 

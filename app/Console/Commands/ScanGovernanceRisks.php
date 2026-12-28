@@ -35,7 +35,7 @@ class ScanGovernanceRisks extends Command
             $count += count($detector->scanSymbol($item));
         }
 
-        $this->info('Scanned '.count($symbols).' stock(s); '. $count.' active risk condition(s) detected.');
+        $this->info('Scanned '.count($symbols).' stock(s); '.$count.' active risk condition(s) detected.');
 
         return self::SUCCESS;
     }

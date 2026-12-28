@@ -2,8 +2,6 @@
 
 namespace Tests\Feature\Watchlists;
 
-use App\Models\EarningsEvent;
-use App\Models\Watchlist;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 

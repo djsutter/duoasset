@@ -69,7 +69,7 @@ class ViewModeToggle extends Component
 
         $referer = (string) request()->headers->get('referer', '');
         if ($referer !== '') {
-            $path = '/' . ltrim((string) parse_url($referer, PHP_URL_PATH), '/');
+            $path = '/'.ltrim((string) parse_url($referer, PHP_URL_PATH), '/');
             if ($path !== '/' && $path !== '/dashboard' && ! str_starts_with($path, '/livewire')) {
                 $this->redirect(route('dashboard'), navigate: false);
             }

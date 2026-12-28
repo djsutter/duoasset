@@ -57,6 +57,7 @@ class ManagementScoreConfiguration
             $weight = $weights[$key] ?? null;
             if (filter_var($weight, FILTER_VALIDATE_INT) === false || (int) $weight < 0 || (int) $weight > 100) {
                 $errors['managementConfig.component_weights.'.$key] = 'Each component weight must be between 0 and 100.';
+
                 continue;
             }
             $sum += (int) $weight;

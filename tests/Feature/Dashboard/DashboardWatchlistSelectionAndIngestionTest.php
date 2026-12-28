@@ -4,8 +4,6 @@ namespace Tests\Feature\Dashboard;
 
 use App\Enums\UserRole;
 use App\Jobs\IngestHistoricalBarsJob;
-use App\Jobs\PrefetchUserDashboardJob;
-use App\Jobs\PrewarmDashboardCacheJob;
 use App\Livewire\Dashboard;
 use App\Livewire\Watchlists\Index as WatchlistIndex;
 use App\Models\Stock;

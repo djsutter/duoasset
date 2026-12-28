@@ -97,8 +97,7 @@ return new class extends Migration
 
     private function ensureIndex(string $tableName, array $columns, string $indexName, bool $unique = false): void
     {
-        $exists = collect(Schema::getIndexes($tableName))->contains(fn (array $index): bool =>
-            $index['columns'] === $columns && (! $unique || $index['unique'])
+        $exists = collect(Schema::getIndexes($tableName))->contains(fn (array $index): bool => $index['columns'] === $columns && (! $unique || $index['unique'])
         );
 
         if ($exists) {

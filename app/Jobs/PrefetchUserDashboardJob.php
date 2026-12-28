@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\User;
-use App\Models\Watchlist;
 use App\Services\Dashboard\DashboardCacheService;
 use App\Services\MarketData\MarketDataProvider;
 use Illuminate\Bus\Queueable;

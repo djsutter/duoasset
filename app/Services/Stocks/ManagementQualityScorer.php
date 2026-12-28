@@ -231,10 +231,11 @@ class ManagementQualityScorer
 
     private function fcfPerShareMetric(Collection $cashFlow, Collection $income): array
     {
-        $sharesByDate = $income->mapWithKeys(fn ($row) => [(string) ($row['fiscal_date'] ?? '' ) => $this->rawNumber($row, ['weightedAverageShsOut', 'weightedAverageShsOutDil', 'weighted_average_shares_outstanding'])]);
+        $sharesByDate = $income->mapWithKeys(fn ($row) => [(string) ($row['fiscal_date'] ?? '') => $this->rawNumber($row, ['weightedAverageShsOut', 'weightedAverageShsOutDil', 'weighted_average_shares_outstanding'])]);
         $series = $cashFlow->map(function ($row) use ($sharesByDate) {
             $shares = $sharesByDate[(string) ($row['fiscal_date'] ?? '')] ?? null;
             $fcf = $this->number($row['free_cash_flow'] ?? null);
+
             return $shares && $fcf !== null ? $fcf / $shares : null;
         })->filter(fn ($value) => $value !== null)->values();
 
@@ -251,6 +252,7 @@ class ManagementQualityScorer
             $revenue = $revenueByDate[(string) ($row['fiscal_date'] ?? '')] ?? null;
             if ($sbc !== null && $revenue !== null && $revenue > 0) {
                 $ratio = abs($sbc) / $revenue;
+
                 return $this->available(100 * (1 - max(0, min(1, ($ratio - 0.02) / 0.08))), ['sbc_to_revenue_pct' => round($ratio * 100, 2)], 'Absolute stock-based compensation divided by revenue; at or below 2% scores 100 and at or above 10% scores 0.');
             }
         }
@@ -275,6 +277,7 @@ class ManagementQualityScorer
         $margins = $income->map(function ($row) {
             $revenue = $this->number($row['revenue'] ?? null);
             $operatingIncome = $this->rawNumber($row, ['operatingIncome', 'operating_income']);
+
             return $revenue !== null && $revenue > 0 && $operatingIncome !== null ? $operatingIncome / $revenue : null;
         })->filter(fn ($value) => $value !== null)->values();
 
@@ -390,6 +393,7 @@ class ManagementQualityScorer
         }
         try {
             $days = \Carbon\CarbonImmutable::parse($start)->diffInDays(\Carbon\CarbonImmutable::parse($end));
+
             return $days >= 300 && $days <= 430;
         } catch (\Throwable) {
             return false;

@@ -5,7 +5,6 @@ use App\Models\EarningsAlert;
 use App\Models\EarningsEvent;
 use App\Models\EarningsScanRun;
 use App\Models\NotificationDigestDelivery;
-use App\Models\Stock;
 use App\Models\User;
 use App\Models\Watchlist;
 use App\Models\WatchlistItem;

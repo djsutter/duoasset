@@ -39,8 +39,7 @@ function managementRiskEventIndexesAreComplete(): bool
         [['symbol', 'is_resolved', 'event_type'], false],
         [['event_key'], true],
     ] as [$columns, $unique]) {
-        $found = collect($indexes)->contains(fn (array $index): bool =>
-            $index['columns'] === $columns && (! $unique || $index['unique'])
+        $found = collect($indexes)->contains(fn (array $index): bool => $index['columns'] === $columns && (! $unique || $index['unique'])
         );
 
         if (! $found) {

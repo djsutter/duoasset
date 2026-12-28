@@ -123,6 +123,7 @@ class CorporateGovernanceRiskDetector
         $older = $series->first(function ($row) use ($latest) {
             try {
                 $days = \Carbon\CarbonImmutable::parse($row['date'])->diffInDays(\Carbon\CarbonImmutable::parse($latest['date']));
+
                 return $days >= 300 && $days <= 430;
             } catch (\Throwable) {
                 return false;
@@ -212,6 +213,7 @@ class CorporateGovernanceRiskDetector
                     'source' => $detection['source'],
                     'evidence' => $detection['evidence'],
                 ])->save();
+
                 return;
             }
 
@@ -234,6 +236,7 @@ class CorporateGovernanceRiskDetector
                 return (float) $raw[$key];
             }
         }
+
         return null;
     }
 

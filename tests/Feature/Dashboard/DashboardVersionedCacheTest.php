@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\UserRole;
 use App\Jobs\PrefetchUserDashboardJob;
 use App\Models\EarningsEvent;
 use App\Models\MarketDataPayload;

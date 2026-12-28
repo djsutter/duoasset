@@ -296,6 +296,7 @@ class EvaluateStockBuySetup implements ShouldQueue
                         'management_quality_score' => $result->managementQualityScore,
                         'minimum_management_score' => $minimumManagementScore,
                     ];
+
                     continue;
                 }
 

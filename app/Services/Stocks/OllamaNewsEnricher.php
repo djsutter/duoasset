@@ -117,8 +117,8 @@ class OllamaNewsEnricher
             );
 
             $prompt = "Evaluate each financial news item for target instrument: {$instDesc}. "
-                ."Reject ticker/name collisions (e.g. a different company on another exchange or an unrelated project). "
-                ."Do not invent facts. Return JSON object: "
+                .'Reject ticker/name collisions (e.g. a different company on another exchange or an unrelated project). '
+                .'Do not invent facts. Return JSON object: '
                 ."{\"results\": [{\"idx\": 0, \"relevant\": true, \"market_moving\": false, \"why_it_matters\": \"Concise factual explanation under 18 words\"}]}\n"
                 ."Input:\n".json_encode($payloadItems, JSON_UNESCAPED_SLASHES);
 

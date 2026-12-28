@@ -417,6 +417,7 @@ test('chart page renders interactive interval controls, range controls, and stat
 });
 
 test('candles json endpoint supports intraday intervals like 1hour and 15min', function () {
+    $this->travelTo(\Carbon\Carbon::parse('2026-10-26 12:00:00', 'UTC'));
     $user = User::factory()->create(['email_verified_at' => now()]);
 
     $fake = new FakeMarketDataProvider;
@@ -956,6 +957,7 @@ test('non-stock pages do not load stock chart JS entrypoint', function () {
 });
 
 test('intraday candle timestamps normalize naive timestamps in America/New_York and explicit offset timestamps correctly', function () {
+    $this->travelTo(\Carbon\Carbon::parse('2026-10-26 12:00:00', 'UTC'));
     $user = User::factory()->create(['email_verified_at' => now()]);
 
     $fake = new FakeMarketDataProvider;

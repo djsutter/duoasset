@@ -2,15 +2,15 @@
 
 namespace App\Livewire\Stocks;
 
-use App\Exceptions\MarketDataProviderException;
 use App\Enums\Currency;
 use App\Enums\Exchange;
 use App\Enums\MoatLevel;
-use App\Models\Stock;
-use App\Models\StockBuySetupAlert;
+use App\Exceptions\MarketDataProviderException;
 use App\Models\CorporateGovernanceRiskEvent;
 use App\Models\ManagementScoreSnapshot;
 use App\Models\ManagementScoreState;
+use App\Models\Stock;
+use App\Models\StockBuySetupAlert;
 use App\Models\Watchlist;
 use App\Models\WatchlistItem;
 use App\Services\MarketData\MarketDataProvider;

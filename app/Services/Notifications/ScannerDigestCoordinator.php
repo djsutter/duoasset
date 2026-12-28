@@ -363,7 +363,7 @@ class ScannerDigestCoordinator
                 return null;
             }
 
-            $alertCount = ( Schema::hasTable('stock_buy_setup_alerts') && Schema::hasColumn('stock_buy_setup_alerts', 'scan_run_id') )
+            $alertCount = (Schema::hasTable('stock_buy_setup_alerts') && Schema::hasColumn('stock_buy_setup_alerts', 'scan_run_id'))
                 ? StockBuySetupAlert::where('scan_run_id', $run->id)->count()
                 : (int) $run->matched_count;
 
@@ -380,7 +380,7 @@ class ScannerDigestCoordinator
                 return null;
             }
 
-            $alertCount = ( Schema::hasTable('earnings_alerts') && Schema::hasColumn('earnings_alerts', 'scan_run_id') )
+            $alertCount = (Schema::hasTable('earnings_alerts') && Schema::hasColumn('earnings_alerts', 'scan_run_id'))
                 ? EarningsAlert::where('scan_run_id', $run->id)->count()
                 : (int) $run->alerts_created;
 

@@ -5,7 +5,6 @@ use App\Models\CompanyProfile;
 use App\Models\MarketDataPayload;
 use App\Models\StockBuySetupAlert;
 use App\Services\Stocks\BuySetupConfigService;
-use App\Services\Stocks\StockBuySetupScorer;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\Schema;
 
