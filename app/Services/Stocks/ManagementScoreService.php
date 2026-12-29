@@ -3,6 +3,7 @@
 namespace App\Services\Stocks;
 
 use App\Models\CompanyFinancial;
+use App\Models\EarningsObservation;
 use App\Models\EarningsEvent;
 use App\Models\ManagementScoreSnapshot;
 use App\Models\ManagementScoreState;
@@ -97,9 +98,7 @@ class ManagementScoreService
     {
         $generation = $this->configuration->resetGeneration();
         $financialRows = CompanyFinancial::query()->where('symbol', $symbol)->orderBy('fiscal_date')->get();
-        $earningsRows = Schema::hasTable('earnings_events')
-            ? EarningsEvent::query()->where('symbol', $symbol)->orderBy('report_date')->get()
-            : collect();
+        $earningsRows = $this->earningsRows($symbol);
 
         $result = $this->scorer->score($financialRows, $earningsRows, $settings['component_weights'], $settings['minimum_coverage_pct']);
         $fingerprint = hash('sha256', json_encode([
@@ -159,5 +158,45 @@ class ManagementScoreService
     private function hasFailure(string $symbol): bool
     {
         return ManagementScoreState::query()->where('symbol', strtoupper(trim($symbol)))->whereNotNull('last_error')->exists();
+    }
+
+    private function earningsRows(string $symbol): \Illuminate\Support\Collection
+    {
+        $rows = [];
+
+        if (Schema::hasTable('earnings_observations')) {
+            foreach (EarningsObservation::query()->where('symbol', $symbol)->orderBy('report_date')->get() as $observation) {
+                $reportDate = $observation->report_date?->toDateString();
+                if ($reportDate === null) {
+                    continue;
+                }
+
+                $rows[$reportDate] = [
+                    'report_date' => $reportDate,
+                    'eps_estimated' => $observation->eps_estimated,
+                    'eps_actual' => $observation->eps_actual,
+                    'revenue_estimated' => $observation->revenue_estimated,
+                    'revenue_actual' => $observation->revenue_actual,
+                ];
+            }
+        }
+
+        if (Schema::hasTable('earnings_events')) {
+            foreach (EarningsEvent::query()->where('symbol', $symbol)->orderBy('report_date')->get() as $event) {
+                $reportDate = $event->report_date?->toDateString();
+                if ($reportDate === null) {
+                    continue;
+                }
+
+                $rows[$reportDate] ??= ['report_date' => $reportDate];
+                foreach (['eps_estimated', 'eps_actual', 'revenue_estimated', 'revenue_actual'] as $field) {
+                    if (($rows[$reportDate][$field] ?? null) === null && $event->{$field} !== null) {
+                        $rows[$reportDate][$field] = $event->{$field};
+                    }
+                }
+            }
+        }
+
+        return collect(array_values($rows))->sortBy('report_date')->values();
     }
 }

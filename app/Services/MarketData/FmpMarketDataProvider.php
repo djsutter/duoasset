@@ -16,6 +16,9 @@ class FmpMarketDataProvider implements MarketDataProvider
     /** @var array<int, array{path:string,status:int,body:string}> */
     protected array $errors = [];
 
+    /** @var array<string, array<int, array<string, mixed>>> */
+    protected array $earningsCalendarResponses = [];
+
     public function __construct(
         protected string $baseUrl,
         protected ?string $apiKey,
@@ -32,14 +35,12 @@ class FmpMarketDataProvider implements MarketDataProvider
     public function clearErrors(): void
     {
         $this->errors = [];
+        $this->earningsCalendarResponses = [];
     }
 
     public function earningsCalendar(CarbonInterface $from, CarbonInterface $to, bool $fresh = false): array
     {
-        $rows = $this->get('earnings-calendar', [
-            'from' => $from->toDateString(),
-            'to' => $to->toDateString(),
-        ]) ?? [];
+        $rows = $this->earningsCalendarResponse($from, $to);
 
         return array_values(array_filter(array_map(
             fn ($row) => $this->normalizeCalendarRow($row),
@@ -52,15 +53,26 @@ class FmpMarketDataProvider implements MarketDataProvider
         // FMP's stable API does not expose a date-range "earnings-surprises" endpoint;
         // the earnings-calendar endpoint already includes epsActual/epsEstimated and
         // revenueActual/revenueEstimated, so we derive surprises from it.
-        $rows = $this->get('earnings-calendar', [
-            'from' => $from->toDateString(),
-            'to' => $to->toDateString(),
-        ]) ?? [];
+        $rows = $this->earningsCalendarResponse($from, $to);
 
         return array_values(array_filter(array_map(
             fn ($row) => $this->normalizeSurpriseRow($row),
             $rows,
         )));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    protected function earningsCalendarResponse(CarbonInterface $from, CarbonInterface $to): array
+    {
+        $key = $from->toDateString().'_'.$to->toDateString();
+        if (array_key_exists($key, $this->earningsCalendarResponses)) {
+            return $this->earningsCalendarResponses[$key];
+        }
+
+        return $this->earningsCalendarResponses[$key] = $this->get('earnings-calendar', [
+            'from' => $from->toDateString(),
+            'to' => $to->toDateString(),
+        ]) ?? [];
     }
 
     public function quote(string $symbol): ?array

@@ -22,6 +22,13 @@ class ManagementQualityScorer
         'leadership_stability' => 5,
     ];
 
+    public static function metricKeysForComponent(string $component): array
+    {
+        $definitions = (new self)->metricDefinitions();
+
+        return array_keys(array_filter($definitions, fn (array $definition) => $definition['component'] === $component));
+    }
+
     /**
      * @param  iterable<CompanyFinancial|array<string, mixed>>  $financialRows
      * @param  iterable<EarningsEvent|array<string, mixed>>  $earningsRows

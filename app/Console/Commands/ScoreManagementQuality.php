@@ -36,10 +36,15 @@ class ScoreManagementQuality extends Command
             $result = $scores->getOrRefresh($item);
             $processed++;
             $refreshed += $result['refreshed'] ? 1 : 0;
+            $displayScore = $result['snapshot']?->display_score;
+            $scoreLabel = $displayScore === null ? 'unavailable' : (string) $displayScore;
+            if ($displayScore !== null && $result['snapshot']?->score === null) {
+                $scoreLabel .= ' (partial)';
+            }
             $this->line(sprintf(
                 '%s: %s%s',
                 $item,
-                $result['snapshot']?->score !== null ? (string) $result['snapshot']->score : 'unavailable',
+                $scoreLabel,
                 $result['refreshed'] ? ' (refreshed)' : ' (reused or not due)',
             ));
         }

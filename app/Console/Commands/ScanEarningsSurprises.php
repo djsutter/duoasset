@@ -9,6 +9,7 @@ use App\Models\EarningsEvent;
 use App\Models\EarningsScanRun;
 use App\Models\NotificationDigestDelivery;
 use App\Services\Dashboard\DashboardCacheService;
+use App\Services\Earnings\EarningsObservationWriter;
 use App\Services\Earnings\EarningsSurpriseScorer;
 use App\Services\MarketData\MarketDataProvider;
 use Carbon\CarbonImmutable;
@@ -88,6 +89,9 @@ class ScanEarningsSurprises extends Command
         }
 
         $merged = $this->mergeRows($surprises, $calendar);
+        $storedObservations = Schema::hasTable('earnings_observations')
+            ? app(EarningsObservationWriter::class)->upsertRows($merged)
+            : 0;
 
         $hasScanRunsTable = Schema::hasTable('earnings_scan_runs');
         $hasEventScanRunCol = Schema::hasTable('earnings_events') && Schema::hasColumn('earnings_events', 'scan_run_id');
@@ -277,6 +281,7 @@ class ScanEarningsSurprises extends Command
         }
 
         $this->info("Processed: $processed, enrichment jobs dispatched: $dispatched");
+        $this->info("Earnings observations stored: $storedObservations");
 
         app(DashboardCacheService::class)->invalidateEpsSurprises();
 

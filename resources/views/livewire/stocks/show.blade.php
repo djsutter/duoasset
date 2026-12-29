@@ -216,7 +216,7 @@
                     <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">{{ __('Management Quality Score') }}</h2>
                     <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('A deterministic score based on locally available financial statements and earnings observations.') }}</p>
                 </div>
-                @if ($managementStale && $managementSnapshot?->score !== null)
+                @if ($managementStale && $managementSnapshot?->display_score !== null)
                     <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{{ __('Previous score — refresh failed; stale') }}</span>
                 @elseif ($managementStale)
                     <span class="inline-flex rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300">{{ __('Management score refresh failed; no current score') }}</span>
@@ -228,15 +228,19 @@
                     <div>
                         <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Score') }}</div>
                         <div class="mt-1 text-2xl font-bold text-zinc-900 dark:text-white" data-testid="management-score-value">
-                            {{ $managementSnapshot->score !== null ? $managementSnapshot->score.' / 100' : __('Unavailable') }}
+                            {{ $managementSnapshot->display_score !== null ? $managementSnapshot->display_score.' / 100' : __('Unavailable') }}
                         </div>
-                        @if ($managementSnapshot->status === 'insufficient_coverage')
+                        @if ($managementSnapshot->score === null && $managementSnapshot->display_score !== null)
+                            <p class="text-xs text-amber-700 dark:text-amber-300">{{ __('Partial coverage; calculated using available metrics only.') }}</p>
+                            <p class="text-xs text-zinc-500 dark:text-zinc-400">{{ __('Missing metrics are excluded, not scored as zero.') }}</p>
+                        @elseif ($managementSnapshot->status === 'insufficient_coverage')
                             <p class="text-xs text-amber-700 dark:text-amber-300">{{ __('Insufficient data coverage; this is not a zero score.') }}</p>
                         @endif
                     </div>
                     <div>
                         <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Data coverage') }}</div>
                         <div class="mt-1 text-lg font-semibold text-zinc-900 dark:text-white">{{ number_format((float) $managementSnapshot->coverage_pct, 1) }}%</div>
+                        <div class="text-xs text-zinc-500 dark:text-zinc-400">{{ $managementSnapshot->available_component_count }} of {{ count($managementSnapshot->components ?? []) }} {{ __('components available') }}</div>
                     </div>
                     <div>
                         <div class="text-xs font-semibold uppercase tracking-wider text-zinc-500">{{ __('Last calculation') }}</div>
@@ -252,13 +256,16 @@
                     <div>
                         <h3 class="mb-2 text-sm font-semibold text-zinc-800 dark:text-zinc-200">{{ __('Component breakdown') }}</h3>
                         <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                            @foreach ($managementSnapshot->components as $component)
+                            @foreach ($managementSnapshot->components as $componentKey => $component)
                                 <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
                                     <div class="text-xs font-medium text-zinc-600 dark:text-zinc-300">{{ __($component['label'] ?? '') }}</div>
                                     <div class="mt-1 text-sm font-semibold text-zinc-900 dark:text-white">
                                         {{ isset($component['score']) ? number_format((float) $component['score'], 1).' / 100' : __('Unavailable') }}
                                     </div>
                                     <div class="text-[11px] text-zinc-500">{{ __('Coverage') }}: {{ number_format((float) ($component['coverage_pct'] ?? 0), 1) }}%</div>
+                                    @if (($component['score'] ?? null) === null)
+                                        <p class="mt-1 text-[11px] text-zinc-500 dark:text-zinc-400">{{ $managementSnapshot->getComponentUnavailableReason($componentKey) }}</p>
+                                    @endif
                                 </div>
                             @endforeach
                         </div>
@@ -272,7 +279,10 @@
                             @foreach ($managementHistory as $historyItem)
                                 <span class="rounded-md bg-zinc-100 px-2.5 py-1 text-xs text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
                                     {{ $historyItem->calculated_at?->format('Y-m-d') }}:
-                                    {{ $historyItem->score !== null ? $historyItem->score : __('Unavailable') }}
+                                    {{ $historyItem->display_score !== null ? $historyItem->display_score : __('Unavailable') }}
+                                    @if ($historyItem->score === null && $historyItem->display_score !== null)
+                                        {{ __('partial') }}
+                                    @endif
                                     ({{ number_format((float) $historyItem->coverage_pct, 0) }}%)
                                 </span>
                             @endforeach

@@ -35,3 +35,26 @@ Look for `Processed N stock(s); refreshed M due score(s).` after the manual run 
 `Processed` counts distinct symbols from `stocks` and `company_financials`. Twice-monthly runs check which scores are due; they do not force refreshes. The command shares `ManagementScoreService::getOrRefresh()` with the setup scans and honors the configured rolling refresh interval (30 days by default), so zero refreshed scores can be normal. Check **Next eligible refresh** on a stock's **Management Quality Score** panel.
 
 `Refreshed` includes completed evaluations with insufficient coverage, even when no numeric score is available. Review **Insufficient coverage** and **Failed refreshes** in Admin Configuration separately if expected scores are unavailable or a run reports failures.
+
+## Partial scores and earnings history
+
+The stock page shows a score calculated from available weighted metrics when a snapshot is below the configured coverage threshold. Missing metrics are excluded, not treated as zero; the stored score and coverage status remain unchanged, so automated buy-setup eligibility is not relaxed. The panel lists the available component count and the saved reason each unavailable component was excluded. A real score of `0` is distinct from a snapshot with no available points.
+
+### Backfill historical earnings observations
+
+After deploying the `earnings_observations` migration, run the backfill as the application account:
+
+```bash
+cd /var/www/clients/client1/web29/home/joduoasset/web
+/usr/bin/php artisan earnings:backfill-observations
+```
+
+By default, this imports up to the last three years of earnings calendar/surprise rows already retained in `market_data_payloads`. It does not contact the provider. The observation table is separate from earnings alerts, so ordinary beats, misses, in-line results, revenue-only reports, and rows without actuals can inform scoring without creating alerts or digests. Existing non-null observations are preserved when the archive is imported.
+
+If local payloads do not contain enough history, opt into provider requests explicitly. Requests are limited to 90-day calendar windows; provider subscription coverage may return less than twelve quarters:
+
+```bash
+/usr/bin/php artisan earnings:backfill-observations --from=2023-12-29 --to=2026-12-29 --fetch-provider
+```
+
+The regular earnings scan stores observations for each scan window before applying alert thresholds. A backfill does not force management-score recalculation: existing snapshots remain in place until their normal refresh is due. The score command reports `partial` for a displayable score below the coverage threshold, but that score does not replace the stored eligibility status used by automated setup scoring.
